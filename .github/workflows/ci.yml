@@ -14,10 +14,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # The last one listed is the default. 3.9 is for the oldest Python check.
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
-      - uses: actions/setup-java@v4
+          python-version: |
+            3.9
+            3.13
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
@@ -26,7 +29,13 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)" strace
           sudo sysctl -w kernel.perf_event_paranoid=2
+          find /usr/lib /usr/lib64 -name 'libperf-jvmti*' 2> /dev/null || true
+      - run: python -m pip install -q uvloop
       - run: cargo test --locked
       - run: cargo build --release --locked && ./target/release/slowfinder doctor
       - run: ./check.sh
+      - name: Python 3.9
+        run: |
+          python3.9 -m pip install -q uvloop
+          PYTHON=python3.9 ./check.sh .py
       - run: tests/ui.sh

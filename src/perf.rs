@@ -51,8 +51,25 @@ const LVL_L1: u64 = 0x08;
 const LVL_LFB: u64 = 0x10;
 const LVL_L2: u64 = 0x20;
 
-pub const JAVA_AGENTS: [&str; 3] =
+const JAVA_AGENTS: [&str; 3] =
     ["/usr/lib/libperf-jvmti.so", "/usr/lib64/libperf-jvmti.so", "/usr/lib/linux-tools/libperf-jvmti.so"];
+
+/// perf's agent for Java. Some Ubuntu versions keep it in a folder named
+/// after the kernel, such as /usr/lib/linux-tools-6.8.0-45/.
+pub fn java_agent() -> Option<String> {
+    if let Some(found) = JAVA_AGENTS.iter().find(|p| Path::new(p).exists()) {
+        return Some(found.to_string());
+    }
+    let folders = std::fs::read_dir("/usr/lib").ok()?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("linux-tools"));
+    let mut found: Vec<String> = folders
+        .flat_map(|f| [f.path().join("libperf-jvmti.so"), f.path().join("lib/libperf-jvmti.so")])
+        .chain(std::fs::read_dir("/usr/lib/linux-tools").into_iter().flatten().flatten().map(|f| f.path().join("libperf-jvmti.so")))
+        .filter(|p| p.exists())
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    found.sort();
+    found.pop()
+}
 
 /// What `Kind::Cycles` samples count.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -141,9 +158,7 @@ pub fn record(target: &Target, work: &WorkDir, measure: Measure) -> Result<(Vec<
             command.splice(1..1, ["--perf-prof".to_string(), path, one_log, log]);
         }
         Language::Java => {
-            let agent = JAVA_AGENTS.iter().find(|p| Path::new(p).exists()).ok_or(
-                "Java needs perf's libperf-jvmti.so, which was not found on this machine.",
-            )?;
+            let agent = java_agent().ok_or("Java needs perf's libperf-jvmti.so, which was not found on this machine.")?;
             let options = [
                 "-XX:+UnlockDiagnosticVMOptions",
                 "-XX:+DebugNonSafepoints",

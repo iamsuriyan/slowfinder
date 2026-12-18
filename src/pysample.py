@@ -375,6 +375,9 @@ finally:
         def most(found):
             return max(found, key=found.get) if found else ""
 
+        if MONITOR is None:
+            with open(out + ".old", "w", encoding="utf-8") as f:
+                f.write("%d.%d" % sys.version_info[:2])
         with open(out + ".calls", "w", encoding="utf-8") as f:
             for number in set(bursts) | {n for n, check in checks.items() if check.repeats}:
                 code = codes[number]

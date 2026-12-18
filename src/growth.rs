@@ -15,6 +15,9 @@ use std::path::Path;
 const MIN_POWER: f64 = 1.5;
 /// Below this, the whole program is growing about as fast as its data.
 const MIN_TOTAL_POWER: f64 = 1.2;
+/// The same, when measured in time: caches and garbage collection make time
+/// grow a little faster than the data, even in a good program.
+const MIN_TOTAL_POWER_IN_TIME: f64 = 1.35;
 const MIN_SHARE: f64 = 0.05;
 /// A run with less than this is too small to compare.
 const MIN_SAMPLES: usize = 100;
@@ -85,10 +88,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
         notes.push("The small run was too short to compare. Make both inputs bigger.".into());
     } else {
         notes.push(format!("The whole program did {grew:.1}x more work."));
+        let in_time = language == Language::Python || perf::sensors().cores.is_empty();
+        if in_time && language != Language::Python {
+            notes.push("This computer gives no CPU counters, so work was measured as CPU time, which is less exact.".into());
+        }
         growers = judge(&before, &after, times, language);
+        let min_total = if in_time { MIN_TOTAL_POWER_IN_TIME } else { MIN_TOTAL_POWER };
         if growers.is_empty() && grew < 1.1 {
             notes.push("That is hardly any more, so this says nothing. Does it really use the bigger input?".into());
-        } else if growers.is_empty() && grew.ln() / times.ln() >= MIN_TOTAL_POWER {
+        } else if growers.is_empty() && grew.ln() / times.ln() >= min_total {
             notes.push("That is more than it should be, but no single function stands out. Try a bigger input.".into());
         } else if growers.is_empty() {
             notes.push("Found nothing that grows much faster than the data.".into());

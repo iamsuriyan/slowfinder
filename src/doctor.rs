@@ -71,13 +71,14 @@ pub fn run() -> Result<(), String> {
         "Python",
         match (python.clone(), modern) {
             (Some(v), Some(minor)) if minor >= 12 => Ok(v),
-            (Some(v), _) => Err(format!("{v} is too old for `wait` and for counting calls. Use Python 3.12 or newer.")),
+            (Some(v), Some(minor)) if minor >= 8 => Ok(format!("{v}. With 3.12 or newer, `find` also counts calls, and `wait` slows the program less.")),
+            (Some(v), _) => Err(format!("{v} is too old. Use Python 3.8 or newer.")),
             _ => Err("not found. Needed only for Python programs.".into()),
         },
     );
     line("Node", version("node", "--version").ok_or("not found. Needed only for JavaScript and TypeScript.".into()));
     let java = version("java", "-version");
-    let agent = perf::JAVA_AGENTS.iter().any(|p| Path::new(p).exists());
+    let agent = perf::java_agent().is_some();
     line(
         "Java",
         match java {

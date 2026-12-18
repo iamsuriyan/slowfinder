@@ -34,6 +34,11 @@ pub fn find(target: &Target, work: &WorkDir, min_share: Option<f64>) -> Result<R
     let total: f64 = rows.iter().map(|r| r.python + r.library).sum();
     report.findings.extend(often(&calls(work), total, min_share));
     report.findings.sort_by(|a, b| b.time_share.total_cmp(&a.time_share));
+    if let Ok(version) = std::fs::read_to_string(work.0.join("lines.tsv.old")) {
+        report.notes.push(format!(
+            "Python {version} can't count calls, so small functions called very often and work done twice were not checked. Python 3.12 or newer can."
+        ));
+    }
     Ok(report)
 }
 
@@ -123,7 +128,9 @@ fn often(found: &[Calls], total: f64, min_share: Option<f64>) -> Vec<Finding> {
         } else {
             "remember its answers, for example with @functools.cache, so that each input is worked out once."
         };
-        let often = c.calls >= MIN_CALLS && c.each <= MAX_CALL_COST && own >= min_share.unwrap_or(MIN_CALLS_SHARE);
+        // A program that makes a million objects needs a million constructor calls.
+        let builds = ["__init__", "__new__", "__post_init__"].contains(&c.function.as_str());
+        let often = c.calls >= MIN_CALLS && c.each <= MAX_CALL_COST && own >= min_share.unwrap_or(MIN_CALLS_SHARE) && !builds;
         if often {
             let location = if c.is_own { place(&format!("{}:{}", c.file, c.hot_line)) } else { place(&c.user) };
             let mut why = vec![

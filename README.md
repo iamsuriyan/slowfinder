@@ -4,6 +4,11 @@ Runs your program, finds the slow line, explains why in plain English, and
 checks whether your fix really made it faster. It uses the CPU's own sensors
 and fixed rules. No AI.
 
+![The dashboard, showing the slow line of examples/calls_bad.py](docs/find.png)
+
+A 30-second demo is in [docs/demo.mp4](docs/demo.mp4), and a landing page in
+[docs/index.html](docs/index.html).
+
 ## Install
 
 Linux on x86-64:
@@ -41,7 +46,7 @@ Or build it yourself with `cargo build --release`.
 | C, C++, Rust | `find ./app` | `-O2 -g`, or `rustc -O -g` |
 | JavaScript, TypeScript | `find app.js`, `find app.ts` | Node (`.ts` needs a version that runs it directly) |
 | Java | `find Main.java`, `find java -cp out Main` | `libperf-jvmti.so`, which comes with Linux perf packages |
-| Python | `find app.py` | Python 3 |
+| Python | `find app.py`, `find python3.11 app.py` | Python 3.8 or newer; 3.12 or newer also counts calls |
 
 ## What it checks
 
@@ -89,7 +94,9 @@ or let the tool stop it:
     slowfinder wait --for 30 server.py      # also works with find and grow
 
 It then reports on what ran until it stopped. Waits still going on at that
-moment are not counted.
+moment are not counted. Python reading its own modules at startup is not
+counted either: it is slow only the first time, before the computer keeps the
+files in memory.
 
 It also says how busy the graphics card was for the program (NVIDIA through
 `nvidia-smi`, others through Linux), and reports the card when it works for
@@ -97,7 +104,7 @@ more than half of the run. It can't see what the card does.
 
 | Language | How | Needs |
 |---|---|---|
-| Python | `sys.monitoring` times every call into C code | Python 3.12 |
+| Python | times every call into C code: `sys.monitoring` from Python 3.12, `sys.setprofile` before | Python 3.8; tested on 3.9 to 3.14 |
 | JavaScript, TypeScript | async hooks time every `await` and callback | Node 24 tested |
 | Java | Java Flight Recorder | a JDK; not the CPU sensors |
 | C, C++, Rust | a small preloaded library times the calls that can wait | built with `-g`; `strace` if statically linked |
@@ -106,8 +113,13 @@ Unlike `find`, this works without the CPU sensors, so it should work on any CPU.
 It cost 0 to 5% extra time in two C programs, and 25% to 50% in four Python and
 Node programs.
 
-Can't be tied to a line: Rust async code (tokio), programs built on `epoll`,
-and Python with `uvloop`. It then only says how long the main thread waited.
+Python with `uvloop` (as in uvicorn and FastAPI) is watched from a second
+thread, which looks every 2 ms at what each task is waiting for.
+
+Can't be tied to a line: Rust async code (tokio) and other programs built
+directly on `epoll`. Their waits happen in one place, the runtime's event loop,
+and only the runtime knows which task each is for. It then only says how long
+the main thread waited.
 
 ## Checking the tool itself
 
@@ -155,6 +167,8 @@ to check what happens on other CPUs. GitHub runs all three on every push.
   happens inside a graphics card.
 - Python's call counts are estimates, often 10% to 30% low, so they are shown
   as "over N". Checking for repeated inputs adds about 10% to 20% to the run.
+  Python before 3.12 can't count calls cheaply, so those two rules need 3.12;
+  the report says when they were skipped.
 - Python: main thread only, and scripts only (no `python -m`).
 - Bundled or minified JavaScript is reported at its position in the bundle.
 - `prove` times the whole program, including startup.

@@ -136,10 +136,16 @@ fn condition_near(location: Location) -> Location {
 }
 
 /// Time spent inside malloc and free, charged to the line that called them.
+/// Without debug symbols, the C library's inner functions have no name, so a
+/// sample there counts if malloc or free called it.
 pub fn allocations(samples: &[&Sample], total: u64, min: Option<f64>) -> Option<Finding> {
     let mut weight = 0;
     let mut callers = Vec::new();
-    for s in samples.iter().filter(|s| s.kind == Kind::Cycles && is_system(&s.at) && is_allocator(&s.at.function)) {
+    let in_allocator = |s: &Sample| {
+        is_system(&s.at)
+            && (is_allocator(&s.at.function) || s.callers.iter().take_while(|f| is_system(f)).any(|f| is_allocator(&f.function)))
+    };
+    for s in samples.iter().filter(|s| s.kind == Kind::Cycles && in_allocator(s)) {
         weight += s.weight;
         callers.extend(s.callers.iter().find(|f| !is_system(f)).map(|f| (f, s.weight)));
     }
@@ -332,6 +338,21 @@ mod tests {
         // Read-only data, and data handed over once, are both fine.
         assert_eq!(fight((0..100).map(|i| hit(i % 4, 64, false)).collect()), None);
         assert_eq!(fight((0..100).map(|i| hit(i / 50, 64, i % 3 == 0)).collect()), None);
+    }
+
+    #[test]
+    fn counts_unnamed_code_inside_malloc() {
+        let libc = "/usr/lib/x86_64-linux-gnu/libc.so.6";
+        let frame = |function: &str, binary: &str| Frame { function: function.into(), binary: binary.into(), offset: 0, start: 0 };
+        let inner = Sample {
+            kind: Kind::Cycles,
+            at: frame("[unknown]", libc),
+            callers: vec![frame("free", libc), frame("main", "/none")],
+            ..hit(1, 0, false)
+        };
+        let elsewhere = Sample { callers: vec![frame("qsort", libc), frame("main", "/none")], ..inner.clone() };
+        let found = allocations(&[&inner, &inner, &elsewhere], 3, None).expect("malloc and free");
+        assert!((found.time_share - 2.0 / 3.0).abs() < 1e-9);
     }
 
     #[test]

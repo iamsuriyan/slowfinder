@@ -9,13 +9,19 @@ out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 # Some rules need sensors that not every CPU has. Without them, skip.
 doctor=$(./target/release/slowfinder doctor)
 has() { grep -q "^  $1 *yes" <<< "$doctor"; }
+# PYTHON=python3.9 ./check.sh .py runs the Python examples with another Python.
+python=${PYTHON:-python3}
 can() {
   case $1 in
     memory) has "memory sensor" ;;
-    counters) has "CPU counters" ;;
+    counters) has "CPU counters" && { [[ $f != *.java ]] || has "Java"; } ;;
+    java) has "Java" ;;
+    python3.12) "$python" -c 'import sys; sys.exit(sys.version_info < (3, 12))' ;;
     *) return 0 ;;
   esac
 }
+# How to start an example: Python ones with $PYTHON, if given.
+start() { if [[ $1 == *.py && -n ${PYTHON:-} ]]; then echo "$PYTHON $1"; else echo "$1"; fi; }
 skipped=0
 skip() { skipped=$((skipped + 1)); printf 'skip  %-22s needs %s\n' "$1" "$2"; }
 # name | text that must be in the only finding, or nothing | line | sensor needed
@@ -27,8 +33,8 @@ expect=(
   "wasted.ts|helper function|13"    "fixed.ts|never used|14|memory"
   "Wasted.java|never used|13|memory"       "Fixed.java|"
   "wasted.py|plain Python|14"       "fixed.py|"
-  "calls_bad.py|functools.cache|8"  "calls_fixed.py|"
-  "repeat_bad.py|same input again|16"  "repeat_fixed.py|"
+  "calls_bad.py|functools.cache|8|python3.12"  "calls_fixed.py|"
+  "repeat_bad.py|same input again|16|python3.12"  "repeat_fixed.py|"
   "branches_bad.c|guessing wrong|8|counters"  "branches_fixed.c|"   "Branches.java|guessing wrong|8|counters"
   "sharing_bad.c|side by side|8|memory"     "sharing_fixed.c|"    "sharing_same_bad.cpp|same value|8|memory"
   "alloc_bad.c|small pieces|12"       "alloc_fixed.c|"      "alloc_bad.rs|small pieces"
@@ -48,6 +54,7 @@ port=$((20000 + RANDOM % 20000))
 wait=(
   "wait_bad.py|PORT|one after another|7"         "wait_fixed.py|PORT|"
   "wait_async_bad.py|PORT|one after another|9"   "wait_async_fixed.py|PORT|"
+  "wait_uvloop_bad.py|PORT|one after another|10"
   "wait_bad.js|PORT|one after another|3"         "wait_fixed.js|PORT|"
   "wait_callback_bad.js|PORT|one after another|6"
   "WaitBad.java|PORT|one after another|7"        "LockBad.java||for a lock|9"
@@ -75,10 +82,12 @@ failed=0
 for e in "${expect[@]}"; do
   IFS='|' read -r f want line needs <<< "$e"
   [[ $f == *$1* ]] || continue
+  [[ $f == *.java ]] && needs=${needs:-java}
   can "$needs" || { skip "$f" "$needs"; continue; }
   bin=$out/${f//./_}; [ -x "$bin" ] || bin=examples/$f
   # One at a time: running them together would disturb the measurements.
-  ./target/release/slowfinder find "$bin" > "$out/report" 2> "$out/errors"
+  # shellcheck disable=SC2046
+  ./target/release/slowfinder find $(start "$bin") > "$out/report" 2> "$out/errors"
   count=$(grep -c '^SLOW' "$out/report")
   if { [ -z "$want" ] && grep -q '^Found no problem' "$out/report"; } ||
      { [ -n "$want" ] && [ "$count" = 1 ] && grep -q "$want" "$out/report" &&
@@ -93,9 +102,10 @@ done
 for e in "${grow[@]}"; do
   IFS='|' read -r f small big want needs <<< "$e"
   [[ $f == *$1* ]] || continue
+  [[ $f == *.java ]] && needs=${needs:-java}
   can "$needs" || { skip "$f" "$needs"; continue; }
   bin=$out/${f//./_}; [ -x "$bin" ] || bin=examples/$f
-  ./target/release/slowfinder grow "$bin $small" "$bin $big" > "$out/report" 2> "$out/errors"
+  ./target/release/slowfinder grow "$(start "$bin") $small" "$(start "$bin") $big" > "$out/report" 2> "$out/errors"
   if { [ -z "$want" ] && grep -q '^Found nothing that grows' "$out/report"; } ||
      { [ -n "$want" ] && grep -q "^GROWS TOO FAST: .*$want" "$out/report" &&
        # 3x the data really is 9x the work in all of these.
@@ -113,10 +123,11 @@ until (: < /dev/tcp/127.0.0.1/$port) 2> /dev/null; do kill -0 $server || exit 1;
 for e in "${wait[@]}"; do
   IFS='|' read -r f arg want line options <<< "$e"
   [[ $f == *$1* ]] || continue
+  if [[ $f == *uvloop* ]] && ! "$python" -c 'import uvloop' 2> /dev/null; then skip "$f" uvloop; continue; fi
   bin=$out/${f//./_}; [ -x "$bin" ] || bin=examples/$f
   arg=${arg/PORT/$port}; arg=${arg/FILE/target/check.tmp}
-  # shellcheck disable=SC2086
-  ./target/release/slowfinder wait $options "$bin" $arg > "$out/report" 2> "$out/errors"
+  # shellcheck disable=SC2086,SC2046
+  ./target/release/slowfinder wait $options $(start "$bin") $arg > "$out/report" 2> "$out/errors"
   if { [ -z "$want" ] && ! grep -q '^WAITING' "$out/report" && grep -q '^--- slowfinder wait' "$out/report"; } ||
      { [ -n "$want" ] && grep -q "why:.*$want" "$out/report" && grep -q "^  at .*$f:$line\$" "$out/report"; }; then
     printf 'ok    %-22s wait: %s\n' "$f" "$(grep -m1 '  why' "$out/report")"

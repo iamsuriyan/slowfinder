@@ -49,6 +49,9 @@ pub enum Kind {
     /// Waiting for other threads to finish, or for work to do. That is
     /// normal: the question is what the others are doing.
     Idle,
+    /// Reading modules while the program starts. Slow only the first time,
+    /// before the computer keeps the files in memory.
+    Import,
 }
 
 impl Kind {
@@ -63,8 +66,14 @@ impl Kind {
             "lock" => Kind::Lock,
             "process" => Kind::Process,
             "other" => Kind::Other,
+            "import" => Kind::Import,
             _ => Kind::Idle,
         }
+    }
+
+    /// Whether this kind of wait can be a problem to report.
+    fn counts(self) -> bool {
+        !matches!(self, Kind::Idle | Kind::Import)
     }
 }
 
@@ -107,10 +116,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let (waits, total) = record(&target, &work)?;
     let findings = judge(&waits, total);
     let all: Vec<(f64, f64)> =
-        waits.iter().filter(|w| w.kind != Kind::Idle && !w.places.is_empty()).map(|w| (w.start, w.end)).collect();
+        waits.iter().filter(|w| w.kind.counts() && !w.places.is_empty()).map(|w| (w.start, w.end)).collect();
     let waiting = covered(all).min(total);
     // Waits of the main thread that can't be tied to a line or a cause.
-    let unclear = waits.iter().filter(|w| w.source == "main" && (w.kind == Kind::Idle || w.places.is_empty()));
+    let unclear =
+        waits.iter().filter(|w| w.source == "main" && w.kind != Kind::Import && (w.kind == Kind::Idle || w.places.is_empty()));
     let unclear = covered(unclear.map(|w| (w.start, w.end)).collect()).min(total);
     println!(
         "\n--- slowfinder wait: ran for {}, and waited in {} of that ({:.0}%) ---",
@@ -203,6 +213,7 @@ fn explain(f: &Finding) -> (String, &'static str) {
         Kind::Other if f.detail.is_empty() => "for something outside the program".into(),
         Kind::Other => format!("inside `{}`", f.detail),
         Kind::Idle => "for other threads".into(),
+        Kind::Import => "while loading modules".into(),
     };
     let many = f.count >= MANY;
     let times = match f.count {
@@ -236,7 +247,7 @@ fn explain(f: &Finding) -> (String, &'static str) {
         (Kind::Process, true) => "start the other program once for all the work, or run several at the same time.",
         (Kind::Process, false) => "do other work while it runs, or make that program faster.",
         (Kind::Other, true) => "do it in fewer, bigger calls, or several at the same time if they don't depend on each other.",
-        (Kind::Other, false) | (Kind::Idle, _) => "do other work meanwhile, or remember the result.",
+        (Kind::Other, false) | (Kind::Idle, _) | (Kind::Import, _) => "do other work meanwhile, or remember the result.",
     };
     (why, fix)
 }
@@ -253,7 +264,7 @@ fn judge(waits: &[Wait], total: f64) -> Vec<Finding> {
         w.source == "callback" && w.places.iter().any(|p| awaited.contains(&(p.file.as_str(), p.line)))
     };
     let mut lines: BTreeMap<(&str, usize, Kind), Vec<&Wait>> = BTreeMap::new();
-    for w in waits.iter().filter(|w| w.kind != Kind::Idle && !repeated(w)) {
+    for w in waits.iter().filter(|w| w.kind.counts() && !repeated(w)) {
         if let Some(p) = w.places.first() {
             lines.entry((&p.file, p.line, w.kind)).or_default().push(w);
         }
