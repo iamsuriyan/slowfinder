@@ -1,0 +1,20 @@
+Package: slowfinder
+Version: 0.1.1
+Architecture: amd64
+Maintainer: Suriyan <suriyandhanapal081@gmail.com>
+Installed-Size: 1612
+Depends: libc6 (>= 2.31)
+Recommends: linux-tools-common
+Suggests: linux-perf, strace
+Filename: pool/main/s/slowfinder/slowfinder_0.1.1_amd64.deb
+Size: 566412
+MD5sum: c2496b9317ce249133645494f42f3d09
+SHA1: af770e19958d9dd8d0804fe2fb18f942542e0d5e
+SHA256: e9f59dce275ff9578605db91ec122d7f603e21e4f33457fbc0944d0299f15fd9
+Section: devel
+Priority: optional
+Homepage: https://github.com/iamsuriyan/slowfinder
+Description: Find the slow line in your program, in plain English
+ Runs your program, reads the CPU's own sensors, explains why a line
+ is slow, and checks whether your fix really made it faster.
+

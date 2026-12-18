@@ -1,0 +1,43 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Fri, 18 Dec 2026 13:49:05 +0000
+Description: slowfinder APT repository
+Label: slowfinder
+Origin: slowfinder
+Suite: stable
+MD5Sum:
+ d09677a165fc6d08b9a0f28d7b2b9c83              183 Release
+ 65a7fd705ed8a16b4b7a86cb242fef38              728 main/binary-amd64/Packages
+ b9020e0058030a55242d0da70b260646              515 main/binary-amd64/Packages.gz
+SHA1:
+ c187769286b2de6658152ffbf91c2d9cc72a2013              183 Release
+ 87d27b821e93d1bb4a835c39b5ab17ee4ddd2fdd              728 main/binary-amd64/Packages
+ cee71c88d316aea0dc4957912adf22cfbbb2e56e              515 main/binary-amd64/Packages.gz
+SHA256:
+ 8048971de0c0547609360e40c83a2fa0f35535063883625aa52b5fe29959007c              183 Release
+ 64688ccfd224f2bfa43a3b5708035b2d17000dc14a5272aa6bf174bc7222e78a              728 main/binary-amd64/Packages
+ 60fe6d8a9be510afe0bc3a0ccfca04baad62ca5672a2842b232d7dc16ea9f8d5              515 main/binary-amd64/Packages.gz
+SHA512:
+ 559188c0b25d9ea9f0f6f3b893d275d78bceb04c82505a13ba97545503a556b04a4e0c37bda5ae55583c84cb083de027ff657888c778e3fbc8af3d900e80f3f9              183 Release
+ a935f496936e307f08d338354d546a7ffb5b02a539878cae867d5ea76fe878a348f5d87642b68c10344910352cb5d162180f46aaa90fbb87fdc0073183da6ab0              728 main/binary-amd64/Packages
+ b98e3cc2df5f2e87a5c1b795d0a27877fd157d0724e5c0a98d34a38c56a59cf2427f3852250d7f0ff5b2d5f8ad1a59aabc35bb89f96956de6c67491da7fa6347              515 main/binary-amd64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQIzBAEBCgAdFiEErW7u++j4TWe9cUyRno/1HQCTdj0FAmslOdEACgkQno/1HQCT
+dj3QwQ//aTmWT+piClnIy8PRaIuWPBuDeXFyyt3kZkoOuyVguHMAYZu9drJe08FP
+mPkfDCOPB3lOTPacaM65SBPffpv2dmzCoW87vcmLgHUV82RfpuQRBrl45+NvD6Jd
+OVveZrnBIAj/sC8MiPSQDgyz6Go3/5KEwXH61SdCv983TABV7LKpxRJx5R2B4A3i
+SPXuVgbUgt6jrZLMCe5d65IKW8hEV3Dz8mw04bWItfUFDUk3kBVP4miKVjwbFNSj
+hBxcQgz/D0I94N/xhQ8BewjKdwXXom/TQiSgpImraLv5qLoHUD54N2bTnlV3VIRE
+tx6nS+VlilpNExQgZ4B56iJuWCJiJn8E4eEBFFmKGYmodkxpD2xbc6omRXrBldyO
+/Ksxz/1Y50Zxvqrtn3UH7gCJdRoU7jaXXjJ6WzTz3K84ICZiidfSI5iXyvtwOGDF
+5F0sCJ8/nWJ9JMzMLz7GlJshsD7RluW/djQKKSZS/M5tPo/nr3m75fOMvyQBbfwz
+2MUTazlvW3KgP00b045r/zLbXprJyS/kswtj2Qd1KpwFpDr5f1waabuYxPq9np/6
+VireRuo1puhYFlAqiL8hP9+nzgAvQNlcdsa5JKOmXFlUBonMOADQ3Spf58wfx+jx
+3G2CJvxePl9LADJRbROJxvZLPPAQ99CwFkQ1fFFY4ESV5yp6AVY=
+=/VG/
+-----END PGP SIGNATURE-----
