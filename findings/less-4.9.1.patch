@@ -1,0 +1,84 @@
+--- a/dist/less-node.cjs
++++ b/dist/less-node.cjs
+@@ -5132,6 +5132,7 @@
+         for (i = 0; (rule = rsRules[i]); i++) {
+             if (/** @type {RuleNode} */ (rule).evalFirst) {
+                 rsRules[i] = rule.eval(context);
++                ruleset._indexRule(i);
+             }
+         }
+ 
+@@ -5172,6 +5173,7 @@
+         for (i = 0; (rule = rsRules[i]); i++) {
+             if (!/** @type {RuleNode} */ (rule).evalFirst) {
+                 rsRules[i] = rule = rule.eval ? rule.eval(context) : rule;
++                ruleset._indexRule(i);
+             }
+         }
+ 
+@@ -5182,6 +5184,7 @@
+                 // check if it can be folded in (e.g. & where)
+                 if (rule.selectors[0] && rule.selectors[0].isJustParentSelector()) {
+                     rsRules.splice(i--, 1);
++                    ruleset._startIndex = undefined;
+ 
+                     for (let j = 0; (subRule = rule.rules[j]); j++) {
+                         if (subRule instanceof Node) {
+@@ -5272,6 +5275,7 @@
+         this._variables = null;
+         this._properties = null;
+         this._lookups = {};
++        this._startIndex = undefined;
+     }
+ 
+     variables() {
+@@ -5419,6 +5423,40 @@
+     }
+ 
+     /**
++     * The rulesets that could match: those with a selector that starts the same.
++     * @param {Selector} selector
++     * @returns {Node[]}
++     */
++    _rulesetsStartingWith(selector) {
++        const rules = this.rules;
++        if (!rules || !selector.elements.length) { return []; }
++        let index = this._startIndex;
++        if (!index || index.rules !== rules || index.length !== rules.length) {
++            index = this._startIndex = { rules, length: rules.length, starts: new Map() };
++            for (let i = 0; i < rules.length; i++) { this._indexRule(i); }
++        }
++        const found = index.starts.get(selector.elements[0].value);
++        if (!found) { return []; }
++        // The index may list too much after a rule was replaced, never too little.
++        return [...found].sort((a, b) => a - b).map(i => rules[i]).filter(r => /** @type {RuleNode} */ (r).isRuleset);
++    }
++
++    /**
++     * Must be called after replacing `this.rules[i]`.
++     * @param {number} i
++     */
++    _indexRule(i) {
++        const rule = /** @type {RuleNode} */ (this.rules[i]);
++        if (!this._startIndex || !rule || !rule.isRuleset || !rule.selectors) { return; }
++        const starts = this._startIndex.starts;
++        for (const s of rule.selectors) {
++            const start = s.mixinElements()[0];
++            if (!starts.has(start)) { starts.set(start, new Set()); }
++            starts.get(start).add(i);
++        }
++    }
++
++    /**
+      * @param {Selector} selector
+      * @param {Ruleset | null} [self]
+      * @param {((rule: Node) => boolean)} [filter]
+@@ -5436,7 +5474,7 @@
+ 
+         if (key in this._lookups) { return /** @type {{ rule: Node, path: Node[] }[]} */ (this._lookups[key]); }
+ 
+-        this.rulesets().forEach(function (rule) {
++        this._rulesetsStartingWith(selector).forEach(function (rule) {
+             if (rule !== self) {
+                 for (let j = 0; j < /** @type {RuleNode} */ (rule).selectors.length; j++) {
+                     match = selector.match(/** @type {RuleNode} */ (rule).selectors[j]);

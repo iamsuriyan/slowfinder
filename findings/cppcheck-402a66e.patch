@@ -1,0 +1,132 @@
+--- a/lib/checkunusedvar.cpp
++++ b/lib/checkunusedvar.cpp
+@@ -1518,6 +1518,54 @@
+ //---------------------------------------------------------------------------
+ // Check that all struct members are used
+ //---------------------------------------------------------------------------
++namespace {
++    /// Everything in the file that can count as using a struct member.
++    struct MemberUses {
++        std::set<std::string> unknownMembers; // `. name`, where name is not resolved
++        std::set<std::pair<std::string, std::string>> offsets; // offsetof(struct, member)
++        std::set<std::string> alignas_;
++        std::set<const Scope*> templateScopes; // classes given to unknown templates
++        std::set<const Variable*> variables;
++    };
++}
++
++static MemberUses findMemberUses(const Token* tokens, const Settings& settings)
++{
++    MemberUses uses;
++    for (const Token *tok = tokens; tok; tok = tok->next()) {
++        if (Token::Match(tok, ". %name%") && !tok->next()->variable() && !tok->next()->function())
++            uses.unknownMembers.insert(tok->strAt(1));
++        if (Token::Match(tok, "offsetof ( struct| %name% , %name%")) {
++            const int i = tok->strAt(2) == "struct" ? 3 : 2;
++            uses.offsets.emplace(tok->strAt(i), tok->strAt(i + 2));
++        }
++        if (tok->hasAttributeAlignas()) {
++            for (const std::string& expression : tok->getAttributeAlignas())
++                uses.alignas_.insert(expression);
++        }
++        // Class used in template with unknown definition
++        if (Token::Match(tok, "%name% <") && tok->linkAt(1)) {
++            if (tok->function())
++                continue;
++            if (tok->type() && tok->type()->classScope)
++                continue;
++            const Token *start = tok;
++            while (Token::Match(start->tokAt(-2), "%name% ::"))
++                start = start->tokAt(-2);
++            if (settings.library.detectContainer(start))
++                continue;
++            const Token *end = tok->linkAt(1);
++            for (; tok != end; tok = tok->next()) {
++                if (tok->type() && tok->type()->classScope)
++                    uses.templateScopes.insert(tok->type()->classScope);
++            }
++        }
++        if (tok->variable() && tok != tok->variable()->nameToken())
++            uses.variables.insert(tok->variable());
++    }
++    return uses;
++}
++
+ void CheckUnusedVarImpl::checkStructMemberUsage()
+ {
+     if (!mSettings.severity.isEnabled(Severity::style) && !mSettings.isPremiumEnabled("unusedStructMember") && !mSettings.isPremiumEnabled("unusedVariable"))
+@@ -1527,6 +1575,8 @@
+ 
+     const SymbolDatabase *symbolDatabase = mTokenizer->getSymbolDatabase();
+ 
++    const MemberUses uses = findMemberUses(mTokenizer->tokens(), mSettings);
++
+     for (const Scope &scope : symbolDatabase->scopeList) {
+         if (scope.type != ScopeType::eStruct && scope.type != ScopeType::eClass && scope.type != ScopeType::eUnion)
+             continue;
+@@ -1655,60 +1705,11 @@
+                 continue;
+ 
+             // Check if the struct member variable is used anywhere in the file
+-            bool use = false;
+-            for (const Token *tok = mTokenizer->tokens(); tok; tok = tok->next()) {
+-                if (Token::Match(tok, ". %name%") && !tok->next()->variable() && !tok->next()->function() && tok->strAt(1) == var.name()) {
+-                    // not known => assume variable is used
+-                    use = true;
+-                    break;
+-                }
+-                // Member referenced in offsetof
+-                if (Token::Match(tok, ("offsetof ( struct| " + scope.className + " , %name%").c_str())) {
+-                    tok = Token::simpleMatch(tok->tokAt(2), "struct") ? tok->tokAt(5) : tok->tokAt(4);
+-                    if (tok->str() == var.name()) {
+-                        use = true;
+-                        break;
+-                    }
+-                }
+-                // Member referenced in alignas
+-                if (tok->hasAttributeAlignas()) {
+-                    const std::vector<std::string> alignasExpressions = tok->getAttributeAlignas();
+-                    use = std::any_of(alignasExpressions.cbegin(),
+-                                      alignasExpressions.cend(),
+-                                      [&var](const std::string& alignasExpr){
+-                        return alignasExpr == var.name();
+-                    });
+-                    if (use)
+-                        break;
+-                }
+-                // Class used in template with unknown definition
+-                if (Token::Match(tok, "%name% <") && tok->linkAt(1)) {
+-                    if (tok->function())
+-                        continue;
+-                    if (tok->type() && tok->type()->classScope)
+-                        continue;
+-                    const Token *start = tok;
+-                    while (Token::Match(start->tokAt(-2), "%name% ::"))
+-                        start = start->tokAt(-2);
+-                    if (mSettings.library.detectContainer(start))
+-                        continue;
+-                    const Token *end = tok->linkAt(1);
+-                    for (; tok != end; tok = tok->next()) {
+-                        if (tok->type() && tok->type()->classScope == &scope) {
+-                            use = true;
+-                            break;
+-                        }
+-                    }
+-                    if (use)
+-                        break;
+-                }
+-                if (tok->variable() != &var)
+-                    continue;
+-                if (tok != var.nameToken()) {
+-                    use = true;
+-                    break;
+-                }
+-            }
++            const bool use = uses.unknownMembers.count(var.name()) ||
++                             uses.offsets.count({scope.className, var.name()}) ||
++                             uses.alignas_.count(var.name()) ||
++                             uses.templateScopes.count(&scope) ||
++                             uses.variables.count(&var);
+             if (!use) {
+                 std::string prefix = "struct";
+                 if (scope.type == ScopeType::eClass)

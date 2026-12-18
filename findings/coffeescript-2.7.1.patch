@@ -1,0 +1,53 @@
+--- a/lib/coffeescript/scope.js
++++ b/lib/coffeescript/scope.js
+@@ -106,15 +106,19 @@
+ 
+     // Gets the type of a variable.
+     type(name) {
+-      var i, len, ref, v;
+-      ref = this.variables;
+-      for (i = 0, len = ref.length; i < len; i++) {
+-        v = ref[i];
+-        if (v.name === name) {
+-          return v.type;
++      var v;
++      if (this.byName == null) {
++        this.byName = new Map();
++        this.indexed = 0;
++      }
++      while (this.indexed < this.variables.length) {
++        v = this.variables[this.indexed++];
++        if (!this.byName.has(v.name)) {
++          this.byName.set(v.name, v);
+         }
+       }
+-      return null;
++      v = this.byName.get(name);
++      return v != null ? v.type : null;
+     }
+ 
+     // If we need to store an intermediate result, find an available name for a
+@@ -122,9 +126,12 @@
+     freeVariable(name, options = {}) {
+       var index, ref, temp;
+       index = 0;
++      if (this.root.referencedSet == null) {
++        this.root.referencedSet = new Set(this.root.referencedVars);
++      }
+       while (true) {
+         temp = this.temporary(name, index, options.single);
+-        if (!(this.check(temp) || indexOf.call(this.root.referencedVars, temp) >= 0)) {
++        if (!(this.check(temp) || this.root.referencedSet.has(temp))) {
+           break;
+         }
+         index++;
+--- a/lib/coffeescript/nodes.js
++++ b/lib/coffeescript/nodes.js
+@@ -6095,6 +6095,7 @@
+           signature.push(...param.compileToFragments(o, LEVEL_PAREN));
+           if (scopeVariablesCount !== o.scope.variables.length) {
+             generatedVariables = o.scope.variables.splice(scopeVariablesCount);
++            o.scope.byName = null;
+             o.scope.parent.variables.push(...generatedVariables);
+           }
+         }

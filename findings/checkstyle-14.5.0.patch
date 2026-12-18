@@ -1,0 +1,98 @@
+diff --git a/src/main/java/com/puppycrawl/tools/checkstyle/filters/SuppressWithPlainTextCommentFilter.java b/src/main/java/com/puppycrawl/tools/checkstyle/filters/SuppressWithPlainTextCommentFilter.java
+index 37cfb7c..5ff2458 100644
+--- a/src/main/java/com/puppycrawl/tools/checkstyle/filters/SuppressWithPlainTextCommentFilter.java
++++ b/src/main/java/com/puppycrawl/tools/checkstyle/filters/SuppressWithPlainTextCommentFilter.java
+@@ -24,7 +24,7 @@ import java.nio.charset.StandardCharsets;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+ import java.util.ArrayList;
+-import java.util.Collection;
++import java.util.List;
+ import java.util.Objects;
+ import java.util.Optional;
+ import java.util.regex.Matcher;
+@@ -91,11 +91,14 @@ public class SuppressWithPlainTextCommentFilter extends AbstractAutomaticBean im
+     private static final String DEFAULT_CHECK_FORMAT = ".*";
+ 
+     /** List of suppressions from the file. By default, Its null. */
+-    private final Collection<Suppression> currentFileSuppressionCache = new ArrayList<>();
++    private final List<Suppression> currentFileSuppressionCache = new ArrayList<>();
+ 
+     /** File name that was suppressed. By default, Its empty. */
+     private String currentFileName = "";
+ 
++    /** The most recently compiled check pattern. */
++    private Pattern lastCheckPattern;
++
+     /** Specify comment pattern to trigger filter to begin suppression. */
+     private Pattern offCommentFormat = CommonUtil.createPattern(DEFAULT_OFF_FORMAT);
+ 
+@@ -267,14 +270,27 @@ public class SuppressWithPlainTextCommentFilter extends AbstractAutomaticBean im
+      * @param event {@code AuditEvent} instance.
+      * @return {@code Suppression} instance.
+      */
+-    private static Suppression getNearestSuppression(Collection<Suppression> suppressions,
++    private static Suppression getNearestSuppression(List<Suppression> suppressions,
+                                                      AuditEvent event) {
+-        return suppressions
+-            .stream()
+-            .filter(suppression -> suppression.isMatch(event))
+-            .reduce((first, second) -> second)
+-            .filter(suppression -> suppression.suppressionType != SuppressionType.ON)
+-            .orElse(null);
++        Suppression nearest = null;
++        Pattern rejected = null;
++        // The last match wins, so search backwards and stop at the first one.
++        for (int index = suppressions.size() - 1; index >= 0 && nearest == null; index--) {
++            final Suppression suppression = suppressions.get(index);
++            if (suppression.eventSourceRegexp != rejected
++                    && suppression.isInScopeOfSuppression(event)) {
++                if (!suppression.isCheckMatch(event)) {
++                    rejected = suppression.eventSourceRegexp;
++                }
++                else if (suppression.isIdMatch(event) && suppression.isMessageMatch(event)) {
++                    nearest = suppression;
++                }
++            }
++        }
++        if (nearest != null && nearest.suppressionType == SuppressionType.ON) {
++            nearest = null;
++        }
++        return nearest;
+     }
+ 
+     /** Enum which represents the type of the suppression. */
+@@ -335,7 +351,12 @@ public class SuppressWithPlainTextCommentFilter extends AbstractAutomaticBean im
+             try {
+                 format = CommonUtil.fillTemplateWithStringsByRegexp(
+                         filter.checkFormat, text, commentFormat);
+-                eventSourceRegexp = Pattern.compile(format);
++                // Most comments expand to the same check format, so share its pattern.
++                if (filter.lastCheckPattern == null
++                        || !filter.lastCheckPattern.pattern().equals(format)) {
++                    filter.lastCheckPattern = Pattern.compile(format);
++                }
++                eventSourceRegexp = filter.lastCheckPattern;
+                 if (filter.messageFormat == null) {
+                     eventMessageRegexp = null;
+                 }
+@@ -389,19 +410,6 @@ public class SuppressWithPlainTextCommentFilter extends AbstractAutomaticBean im
+                 eventIdRegexp);
+         }
+ 
+-        /**
+-         * Checks whether the suppression matches the given {@link AuditEvent}.
+-         *
+-         * @param event {@code AuditEvent} instance.
+-         * @return true if the suppression matches {@code AuditEvent}.
+-         */
+-        private boolean isMatch(AuditEvent event) {
+-            return isInScopeOfSuppression(event)
+-                    && isCheckMatch(event)
+-                    && isIdMatch(event)
+-                    && isMessageMatch(event);
+-        }
+-
+         /**
+          * Checks whether {@link AuditEvent} is in the scope of the suppression.
+          *

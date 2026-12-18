@@ -1,0 +1,52 @@
+--- a/dist/cjs/handlebars/compiler/javascript-compiler.js
++++ b/dist/cjs/handlebars/compiler/javascript-compiler.js
+@@ -23,6 +23,17 @@
+ 
+ function JavaScriptCompiler() {}
+ 
++// Equal programs always have equal keys. Programs with equal keys can differ.
++function environmentKey(environment) {
++  var argKey = function argKey(arg) {
++    if (Array.isArray(arg)) return '[' + arg.map(argKey).join() + ']';
++    return arg && typeof arg === 'object' ? 'object' : typeof arg + JSON.stringify(arg);
++  };
++  return environment.children.length + environment.opcodes.map(function (o) {
++    return o.opcode + argKey(o.args);
++  }).join(';');
++}
++
+ JavaScriptCompiler.prototype = {
+   // PUBLIC API: You can override these methods in a subclass to provide
+   // alternative compiled forms for name lookup and buffering semantics
+@@ -82,7 +93,8 @@
+     this.context = context || {
+       decorators: [],
+       programs: [],
+-      environments: []
++      environments: [],
++      environmentsByKey: new Map()
+     };
+ 
+     this.preamble();
+@@ -829,6 +841,9 @@
+         this.context.programs[index] = compiler.compile(child, options, this.context, !this.precompile);
+         this.context.decorators[index] = compiler.decorators;
+         this.context.environments[index] = child;
++        var key = environmentKey(child);
++        if (!this.context.environmentsByKey.has(key)) this.context.environmentsByKey.set(key, []);
++        this.context.environmentsByKey.get(key).push(child);
+ 
+         this.useDepths = this.useDepths || compiler.useDepths;
+         this.useBlockParams = this.useBlockParams || compiler.useBlockParams;
+@@ -844,8 +859,9 @@
+     }
+   },
+   matchExistingProgram: function matchExistingProgram(child) {
+-    for (var i = 0, len = this.context.environments.length; i < len; i++) {
+-      var environment = this.context.environments[i];
++    var alike = this.context.environmentsByKey.get(environmentKey(child)) || [];
++    for (var i = 0, len = alike.length; i < len; i++) {
++      var environment = alike[i];
+       if (environment && environment.equals(child)) {
+         return environment;
+       }

@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>slowfinder</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%231240e0'/%3E%3Cpath d='M3 5h10M3 8h6M3 11h8' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0c1330,#e9edfb);--soft:light-dark(#56607f,#9aa5c9);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#d5ddf6,#27304e);--blue:#1240e0;--link:light-dark(#1240e0,#8fa8ff);--hot:light-dark(#e23a12,#ff7a55);--hotbg:light-dark(#ffe9e2,#3a1a14);--mono:ui-monospace,"JetBrains Mono","Cascadia Code","Ubuntu Mono",monospace;--sans:Inter,"Ubuntu Sans",Ubuntu,system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:44px}
+:focus-visible{outline:3px solid #7b98ff;outline-offset:2px}
+code,pre,.mono{font-family:var(--mono)}
+h1{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-.025em;margin:0;font-weight:650;text-wrap:balance;overflow-wrap:anywhere}
+h2{font-size:20px;line-height:1.25;margin:0;letter-spacing:-.01em;overflow-wrap:anywhere}
+p{margin:0}
+.app{display:grid;grid-template-columns:300px minmax(0,1fr);height:100%}
+.rail{background:var(--blue);color:#fff;display:flex;flex-direction:column;padding:22px 16px 0;gap:16px;overflow:hidden}
+.brand{display:flex;align-items:center;gap:11px;font-size:21px;font-weight:650;letter-spacing:-.02em;padding-left:6px}
+.brand i{display:grid;gap:4px;width:24px}.brand i::before,.brand i::after,.brand b{content:"";display:block;height:4px;border-radius:2px;background:#fff}.brand b{width:100%;background:#ff8a67}.brand i::before{width:55%}.brand i::after{width:75%}
+.new{background:#fff;color:#1240e0;font-weight:650;border-radius:10px}
+.new:hover{background:#e4eaff}
+.rail input{background:#ffffff1f;border:1px solid #ffffff40;border-radius:10px;padding:9px 12px;width:100%;color:#fff}
+.rail input::placeholder{color:#d5deff}
+.runs{overflow-y:auto;flex:1;margin:0 -8px;padding:0 0 20px}.run+.run{margin-top:2px}
+.run{display:block;width:100%;text-align:left;padding:10px 14px;border-radius:10px;line-height:1.35;color:#fff}
+.run:hover{background:#ffffff1c}.run[aria-current=true]{background:#ffffff30}
+.run strong{display:block;font-weight:600;font-size:15px;overflow-wrap:anywhere}
+.run span{display:block;font-size:13px;color:#dbe3ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.none{padding:8px 14px;color:#dbe3ff;font-size:15px}
+main{overflow-y:auto;padding:clamp(24px,4vw,56px) clamp(16px,5vw,72px) 72px}
+main>*{max-width:1080px;margin-inline:auto}
+.modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:28px}
+.modes label{padding:18px;cursor:pointer;border-left:1px solid var(--line);position:relative}
+.modes label:first-child{border-left:0}
+.modes input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
+.modes b{display:block;line-height:1.25;margin-bottom:6px}.modes span{font-size:14px;color:var(--soft);line-height:1.4;display:block}
+.modes label:hover{background:var(--zone)}
+.modes label:has(:checked){background:var(--blue);color:#fff}.modes label:has(:checked) span{color:#dbe3ff}
+.modes label:has(:focus-visible){outline:3px solid #7b98ff;outline-offset:-3px}
+form .fields{background:var(--zone);border-radius:14px;padding:24px;margin-top:16px;display:grid;gap:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}.side{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:16px}
+.field{display:grid;gap:6px;font-weight:600;font-size:15px;align-content:start}
+.field input{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 13px;width:100%;font-weight:400;font-size:16px}
+.field input.mono{font-size:15px}.field small{font-weight:400;color:var(--soft);font-size:14px}
+.go{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.main{background:var(--blue);color:#fff;border-radius:10px;padding:0 24px;font-weight:650}.main:hover{background:#0d32b5}.main:disabled{opacity:.55;cursor:default}
+.bad{color:var(--hot);font-weight:600}
+.tries{margin-top:36px}.tries>div{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.plain{border:1px solid var(--line);border-radius:10px;padding:0 16px;background:var(--bg)}.plain:hover{background:var(--zone)}
+.warn{background:var(--hotbg);border-radius:12px;padding:14px 18px;margin-top:20px}.warn code{overflow-wrap:anywhere}
+.top{display:flex;justify-content:space-between;gap:16px;align-items:start;flex-wrap:wrap;margin-bottom:26px}
+.top .cmd{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}.top .meta{color:var(--soft);font-size:14px}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.lead{font-size:18px;color:var(--soft);margin-top:12px;max-width:68ch}
+.strip{display:flex;height:76px;border-radius:12px;overflow:hidden;background:var(--zone);margin-top:30px;gap:2px}
+.strip button,.strip div{padding:10px 14px;text-align:left;overflow:hidden;white-space:nowrap;line-height:1.3;font-size:14px;min-height:0}
+.strip button{background:var(--blue);color:#fff}.strip button:first-child{background:#e23a12}.strip button:hover{filter:brightness(1.08)}
+.strip b{display:block;font-size:22px;letter-spacing:-.02em}.strip>*{display:grid;align-content:center}.strip div{color:var(--soft);flex:1}
+.bars{display:grid;gap:14px;margin-top:30px}.bar{display:grid;gap:5px}.bar>span{display:flex;justify-content:space-between;gap:14px;font-size:15px;overflow-wrap:anywhere}
+.bar b{font-variant-numeric:tabular-nums;white-space:nowrap}.bar i{display:block;height:20px;border-radius:5px;background:var(--blue);min-width:3px}.bar.hot i{background:#e23a12}.bar small{color:var(--soft);font-size:14px}
+.finding{margin-top:40px;border-top:1px solid var(--line);padding-top:28px;scroll-margin-top:16px}
+.finding header{display:flex;justify-content:space-between;gap:20px;align-items:baseline;flex-wrap:wrap}
+.finding .pct{color:var(--hot);font-weight:650;font-size:20px}
+.finding .at{font-family:var(--mono);font-size:14px;color:var(--soft);overflow-wrap:anywhere;margin-top:4px}
+.body{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;margin-top:18px}
+.code{overflow-x:auto;background:var(--zone);border-radius:12px;padding:14px 0;margin:0;font-size:14px;line-height:1.7;tab-size:4;align-self:start}
+.code span{display:block;white-space:pre;padding:0 18px 0 0;width:max-content;min-width:100%}.code span::before{content:attr(data-n);display:inline-block;width:52px;padding-right:16px;text-align:right;color:var(--soft);user-select:none}
+.code .hit{background:#e23a12;color:#fff}.code .hit::before{color:#fff}
+dl{margin:0;display:grid;gap:16px;align-content:start}dt{font-weight:650}dd{margin:2px 0 0;overflow-wrap:anywhere}
+.lanes{margin-top:34px;display:grid;gap:20px}.lane>div{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}
+.lane i{display:block;position:relative;height:44px;background:var(--zone);border-radius:10px}.lane u{position:absolute;top:13px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#e23a12;opacity:.72}.lane.after u{background:var(--link)}
+.axis{display:flex;justify-content:space-between;color:var(--soft);font-size:14px;margin-top:-10px}
+details{margin-top:36px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}summary::before{content:"+";width:22px;font-size:20px;color:var(--link)}details[open] summary::before{content:"\2212"}
+.log{background:#0c1330;color:#dfe6ff;border-radius:12px;padding:16px 18px;overflow:auto;max-height:340px;font-size:13px;line-height:1.6;margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.clock{font-size:clamp(64px,11vw,132px);line-height:1;font-weight:650;letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:var(--link);margin:20px 0 14px}
+@media(max-width:1000px){.body{grid-template-columns:minmax(0,1fr)}.modes{grid-template-columns:1fr 1fr}.modes label:nth-child(3){border-left:0}.modes label:nth-child(n+3){border-top:1px solid var(--line)}}
+@media(max-width:780px){html,body{height:auto}.app{display:flex;flex-direction:column;height:auto}.rail{display:contents}.brand{background:var(--blue);color:#fff;padding:16px}.new{border:1px solid var(--line);margin:12px 16px 0}.rail .find,.runs{order:2;background:var(--blue)}.rail .find{padding:20px 16px 8px}.runs{margin:0;padding:0 8px 24px}main{order:1;overflow:visible;width:100%}}
+@media(max-width:560px){.two,.side{grid-template-columns:minmax(0,1fr)}.fields{padding:16px!important}.modes label{padding:14px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="Checks">
+    <div class="brand"><i aria-hidden="true"><b></b></i>slowfinder</div>
+    <button class="new" id="new">New check</button>
+    <div class="find"><input id="search" type="search" placeholder="Search your checks" aria-label="Search your checks"></div>
+    <div class="runs" id="runs"></div>
+  </nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+<script>
+{
+const key = new URLSearchParams(location.search).get('key') || '';
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const pct = (n) => n > 0 && n < .01 ? 'under 1%' : `${Math.round(n * 100)}%`;
+const base = (p) => String(p || '').split('/').pop();
+const flat = (t) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
+const secs = (s) => s < 1 ? `${Math.round(s * 1000)} ms` : s < 60 ? `${s.toFixed(s < 10 ? 2 : 1)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+const times = (n) => `${+n.toFixed(n < 100 ? 1 : 0)}x`;
+// `code` in an explanation becomes real code.
+const rich = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/&#96;([^&]+)&#96;/g, '<code>$1</code>');
+const name = (t) => t === '<module>' ? 'Main part of the script' : t;
+const when = (id) => { const d = new Date(id), today = new Date().toDateString() === d.toDateString(); return d.toLocaleString([], today ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' }); };
+const MODES = {
+  find: { name: 'Which line is slow?', about: 'Runs your program once and looks for code that wastes time.', first: 'Program to run', hint: 'For example app.py data.csv, server.js or ./app', option: 'Ignore below (%)', holder: 'Automatic' },
+  grow: { name: 'Will it cope with more data?', about: 'Runs a small and a bigger input and looks for work that explodes.', first: 'With a small input', second: 'With a bigger input', hint: 'Each should run for about a second or more', option: 'How many times bigger', holder: 'Automatic' },
+  wait: { name: 'What is it waiting for?', about: 'Finds time lost to the network, disk, locks or other programs.', first: 'Program to run', hint: 'It has to end by itself' },
+  prove: { name: 'Did my fix help?', about: 'Times the old and new version against each other.', first: 'Before', second: 'After', hint: 'Full commands, such as node old.js', option: 'Runs of each', holder: '7' },
+};
+let runs = [], info = { folder: '', examples: [] }, shown = null, draft = null, running = null, timer = null;
+
+async function call(path, form) {
+  const r = await fetch(path, { method: form ? 'POST' : 'GET', headers: { 'X-Slowfinder-Key': key }, body: form && new URLSearchParams(form) });
+  const body = await r.json();
+  if (!r.ok) throw new Error(body.error || 'Something went wrong.');
+  return body;
+}
+
+// What a result says, in one line.
+function headline(run) {
+  const r = run.result;
+  if (!r) return run.ok ? 'No result' : 'The check could not finish';
+  const f = r.findings?.[0], at = f && (f.file ? `${base(f.file)}:${f.line}` : f.title);
+  if (run.mode === 'prove') {
+    const ratio = mid(r.before) / mid(r.after);
+    return r.verdict.startsWith('PROVEN') ? `${ratio.toFixed(1)}x faster, and proven` : r.verdict.startsWith('SLOWER') ? `${(1 / ratio).toFixed(1)}x slower than before` : 'No clear difference';
+  }
+  if (run.mode === 'grow') return f ? `${at} does ${times(f.grew)} the work for ${times(r.times)} the data` : !r.enough ? 'Too short to compare' : 'No code grows too fast';
+  if (run.mode === 'wait') return f ? `${at} spends ${pct(f.share)} of the time waiting` : r.waiting / r.total >= .1 ? 'No single line to blame' : r.unclear / r.total >= .1 ? 'It waits, but not on a line it can name' : 'It hardly waits for anything';
+  return r.too_short ? 'It ran too briefly to judge' : f ? `${at} takes ${pct(f.share)} of the CPU time` : 'No known problem found';
+}
+const mid = (list) => list[Math.floor(list.length / 2)];
+
+function drawRuns() {
+  const q = $('search').value.toLowerCase();
+  const list = runs.filter((r) => `${headline(r)} ${r.commands.join(' ')} ${r.folder}`.toLowerCase().includes(q));
+  $('runs').innerHTML = list.map((r) => `<button class="run" data-id="${r.id}" aria-current="${shown === r.id}"><strong>${esc(headline(r))}</strong><span>${esc(r.commands.join('  vs  '))}</span><span>${esc(when(r.id))}</span></button>`).join('')
+    || `<p class="none">${runs.length ? 'Nothing matches.' : 'Your results will be kept here.'}</p>`;
+}
+
+function drawForm() {
+  shown = null;
+  draft ??= { mode: 'find', folder: info.folder };
+  const m = MODES[draft.mode], field = (id, label, value, hint = '', mono = 'mono', holder = '') =>
+    `<label class="field" for="${id}">${label}<input id="${id}" class="${mono}" value="${esc(value)}" placeholder="${esc(holder)}" autocomplete="off" spellcheck="false">${hint && `<small>${hint}</small>`}</label>`;
+  $('main').innerHTML = `<div><h1>What do you want to know?</h1>
+    ${info.sensors_off ? `<p class="warn">The CPU sensors are off, so “Which line is slow?” and “Will it cope with more data?” only work for Python. To turn them on until the next reboot, run: <code>sudo sysctl -w kernel.perf_event_paranoid=2</code></p>` : ''}
+    <form id="form"><div class="modes" role="radiogroup" aria-label="Kind of check">${Object.entries(MODES).map(([k, v]) => `<label><input type="radio" name="mode" value="${k}" ${k === draft.mode ? 'checked' : ''}><b>${v.name}</b><span>${v.about}</span></label>`).join('')}</div>
+    <div class="fields">
+      ${m.second ? `<div class="two">${field('first', m.first, draft.first, m.hint)}${field('second', m.second, draft.second)}</div>` : field('first', m.first, draft.first, m.hint)}
+      ${m.option ? `<div class="side">${field('folder', 'Folder to run it in', draft.folder)}${field('option', m.option, draft.option, '', '', m.holder)}</div>` : field('folder', 'Folder to run it in', draft.folder)}
+      <div class="go"><button class="main" id="go" ${running ? 'disabled' : ''}>Run check</button><span id="problem" class="${running ? '' : 'bad'}" role="alert">${running ? 'Another check is still running.' : ''}</span></div>
+    </div></form>
+    ${info.examples.length ? `<div class="tries"><h2>Or try an example</h2><div>${info.examples.map((e, i) => `<button class="plain" data-example="${i}">${esc(e.label)}</button>`).join('')}</div></div>` : ''}</div>`;
+  drawRuns();
+}
+
+function keep() {
+  for (const id of ['first', 'second', 'folder', 'option']) if ($(id)) draft[id] = $(id).value;
+}
+
+async function start() {
+  try {
+    const { id } = await call('/api/run', { mode: draft.mode, first: draft.first || '', second: draft.second || '', folder: draft.folder || '', option: MODES[draft.mode].option ? draft.option || '' : '' });
+    shown = 'running';
+    // It can be over before the first look at it.
+    running = { id };
+    await watch();
+  } catch (e) {
+    if (!$('problem')) drawForm();
+    $('problem').className = 'bad';
+    $('problem').textContent = e.message;
+  }
+}
+
+// Asks once a second, and nothing on the page moves in between, so that the
+// page itself doesn't disturb the measurement.
+async function watch() {
+  clearTimeout(timer);
+  const before = running;
+  try {
+    running = (await call('/api/state')).running;
+  } catch {
+    if (shown === 'running') $('main').innerHTML = '<div><h1>Lost contact with slowfinder</h1><p class="lead">It was probably closed in the terminal. Start it again with <code>slowfinder ui</code> and open the new link.</p></div>';
+    return;
+  }
+  if (running) {
+    if (shown === 'running') drawRunning();
+    timer = setTimeout(watch, 1000);
+  } else if (before) {
+    runs = await call('/api/runs');
+    const done = runs.find((r) => r.id === before.id);
+    if (shown !== 'running') { drawRuns(); if (shown === null) { keep(); drawForm(); } }
+    else if (done) open(done.id);
+    else drawForm();
+  }
+}
+
+function drawRunning() {
+  const s = Math.floor(running.seconds), clock = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (!$('clock')) {
+    $('main').innerHTML = `<div><h1>Running your program</h1><p class="lead"><span class="mono">${esc(running.commands.join('  vs  '))}</span></p><div class="clock" id="clock"></div>
+      <p class="lead">For a fair measurement, avoid heavy work on this computer until it is done.</p>
+      <p style="margin-top:20px"><button class="plain" id="stop">Stop</button></p><details id="live"><summary>What it prints</summary><pre class="log" id="log"></pre></details></div>`;
+    drawRuns();
+  }
+  $('clock').textContent = clock;
+  $('log').textContent = running.log || 'Nothing yet.';
+}
+
+const strip = (found) => {
+  const sum = found.reduce((a, f) => a + f.share, 0);
+  if (sum > 1.005) return `<div class="bars">${found.map((f, i) => bar(f.file ? `${base(f.file)}:${f.line}` : f.title, pct(f.share), f.share, i === 0)).join('')}</div>`;
+  return `<div class="strip">${found.map((f, i) => `<button data-go="f${i}" style="width:${f.share * 100}%" title="${esc(`${base(f.file)}:${f.line}`)} ${pct(f.share)}"><b>${pct(f.share)}</b>${esc(f.file ? `${base(f.file)}:${f.line}` : f.title)}</button>`).join('')}${sum < .97 ? `<div><b>${pct(1 - sum)}</b>the rest</div>` : ''}</div>`;
+};
+const bar = (name, value, share, hot, small = '') => `<div class="bar ${hot ? 'hot' : ''}"><span><span>${esc(name)}</span><b>${esc(value)}</b></span><i style="width:${Math.max(0, Math.min(1, share)) * 100}%"></i>${small && `<small>${esc(small)}</small>`}</div>`;
+const card = (f, i, of) => `<section class="finding" id="f${i}"><header><h2>${esc(name(f.title))}</h2><span class="pct">${pct(f.share)} of ${of}</span></header>
+  ${f.file ? `<p class="at">${esc(f.file)}:${f.line}</p>` : ''}
+  <div class="body">${f.code.length ? `<pre class="code">${f.code.map((l) => `<span data-n="${l.n}" class="${l.n === f.line ? 'hit' : ''}">${esc(l.text) || ' '}</span>`).join('')}</pre>` : ''}
+  <dl><div><dt>Why it is slow</dt><dd>${rich(flat(f.why.join(' ')))}</dd></div><div><dt>How to fix it</dt><dd>${rich(flat(f.fix))}</dd></div>
+  ${f.callers.length ? `<div><dt>Called from</dt><dd>${f.callers.map((c) => `<code>${esc(c)}</code>`).join('<br>')}</dd></div>` : ''}</dl></div></section>`;
+
+function details(run) {
+  const r = run.result, found = r?.findings || [];
+  if (!r) return `<p class="lead">${esc(flat(run.log.trim().split('\n').pop()) || 'It ended without saying why.')}</p>`;
+  if (run.mode === 'prove') {
+    const top = Math.max(...r.before, ...r.after) * 1.06;
+    const lane = (name, list, c) => `<div class="lane ${c}"><div><b>${name}</b><span>typical run ${secs(mid(list) / 1000)}</span></div><i>${list.map((t) => `<u style="left:${t / top * 100}%" title="${secs(t / 1000)}"></u>`).join('')}</i></div>`;
+    return `<p class="lead">${esc(r.verdict.startsWith('PROVEN') ? `Every run of the new version beat every run of the old one, ${r.after.length} runs each.` : flat(r.verdict.replace(/^[A-Z ]+: /, '')))}</p>
+      ${r.same_output ? '' : '<p class="warn">The two versions printed different output, so the fix may have changed the results.</p>'}
+      <div class="lanes">${lane('Before', r.before, '')}${lane('After', r.after, 'after')}<div class="axis"><span>0</span><span>${secs(top / 1000)}</span></div></div>`;
+  }
+  if (run.mode === 'grow') return `<p class="lead">${r.notes.map((n) => esc(n)).join(' ')}</p>
+    ${r.enough ? `<div class="bars">${[['The data', r.times], ['The whole program’s work', r.grew], ...found.map((f) => [f.title, f.grew])].map(([n, v], i, all) => bar(n, times(v), v / Math.max(...all.map((a) => a[1])), i > 1)).join('')}</div>` : ''}
+    ${found.map((f, i) => card(f, i, 'the work')).join('')}`;
+  if (run.mode === 'wait') return `<p class="lead">${esc(`It ran for ${secs(r.total)} and waited for ${secs(r.waiting)} of that. ${r.notes.join(' ')}`.replace(/`slowfinder find` or `grow`/, '“Which line is slow?”'))}</p>
+    ${found.length ? strip(found) : ''}${found.map((f, i) => card(f, i, 'the run time')).join('')}`;
+  return `<p class="lead">${r.too_short ? 'Give it a bigger input, so that it runs for a second or more.' : `Based on ${esc(r.evidence)}.${r.background >= .1 ? ` Another ${pct(r.background)} went to background work and is not counted.` : ''}${found.length ? '' : ' It only knows a few rules, so other problems may exist. Most time goes here:'}`}</p>
+    ${found.length ? strip(found) + found.map((f, i) => card(f, i, 'CPU time')).join('') : r.too_short ? '' : `<div class="bars">${r.busiest.map((b, i) => bar(b.name, pct(b.share), b.share, i === 0, b.from && `Called from ${b.from}`)).join('')}</div>`}`;
+}
+
+// A program that crashed early says little about the whole.
+const ended = (run) => { const m = run.result && /^slowfinder: the program ended with (.*?)\. Judging/m.exec(run.log); return m ? `<p class="warn">The program itself failed (${esc(m[1])}), so this only covers what ran before that. The full output below may say why.</p>` : ''; };
+
+function open(id) {
+  const run = runs.find((r) => r.id === id);
+  if (!run) return drawForm();
+  shown = id;
+  $('main').innerHTML = `<div><div class="top"><div><p class="cmd">${esc(run.commands.join('  vs  '))}</p><p class="meta">${MODES[run.mode].name} ${esc(when(run.id))}, in ${esc(run.folder)}</p></div>
+    <div class="tools"><button class="plain" id="again">Run again</button>${run.mode === 'prove' || !run.result ? '' : '<button class="plain" id="check">Test a fix</button>'}<button class="plain" id="copy">Copy report</button><button class="plain" id="delete">Delete</button></div></div>
+    <h1>${esc(headline(run))}</h1>${ended(run)}${details(run)}<details ${run.result ? '' : 'open'}><summary>Full output</summary><pre class="log">${esc(run.log)}</pre></details></div>`;
+  $('main').scrollTop = 0;
+  drawRuns();
+}
+
+// `app.py` becomes `python3 app.py`, because comparing needs full commands.
+const full = (c) => { const ext = /^\S+\.(\w+)(?=\s|$)/.exec(c)?.[1]; const by = { py: 'python3', js: 'node', mjs: 'node', cjs: 'node', ts: 'node', mts: 'node', java: 'java' }[ext]; return by ? `${by} ${c}` : c; };
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const run = runs.find((r) => r.id === shown);
+  if (b.id === 'new') { draft = { mode: 'find', folder: draft?.folder || info.folder }; drawForm(); $('first').focus(); }
+  else if (b.dataset.id) open(+b.dataset.id);
+  else if (b.dataset.go) $(b.dataset.go).scrollIntoView();
+  else if (b.dataset.example) { const x = info.examples[b.dataset.example]; draft = { mode: x.mode, first: x.commands[0], second: x.commands[1], folder: x.folder }; start(); }
+  else if (b.id === 'stop') { b.disabled = true; await call('/api/stop', {}).catch(() => {}); watch(); }
+  else if (b.id === 'again') { draft = { mode: run.mode, first: run.commands[0], second: run.commands[1], folder: run.folder, option: run.option }; start(); }
+  else if (b.id === 'check') { draft = { mode: 'prove', first: full(run.commands.at(-1)), second: '', folder: run.folder }; drawForm(); $('second').focus(); }
+  else if (b.id === 'copy') { const at = run.log.lastIndexOf('--- slowfinder'); await navigator.clipboard.writeText(run.log.slice(Math.max(0, at))).then(() => b.textContent = 'Copied', () => b.textContent = 'Could not copy'); }
+  else if (b.id === 'delete') {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Delete for good?'; return; }
+    await call('/api/delete', { id: run.id }).catch(() => {});
+    runs = await call('/api/runs'); drawForm();
+  }
+});
+document.addEventListener('submit', (e) => { e.preventDefault(); keep(); start(); });
+document.addEventListener('change', (e) => { if (e.target.name === 'mode') { keep(); draft.mode = e.target.value; draft.option = ''; drawForm(); document.querySelector('[name=mode]:checked').focus(); } });
+$('search').addEventListener('input', drawRuns);
+
+(async () => {
+  try {
+    [info, runs] = [await call('/api/info'), await call('/api/runs')];
+    running = (await call('/api/state')).running;
+  } catch (e) {
+    $('main').innerHTML = `<div><h1>This link is not valid</h1><p class="lead">${esc(e.message)} Each start of <code>slowfinder ui</code> makes a new link.</p></div>`;
+    return;
+  }
+  const asked = +new URLSearchParams(location.hash.slice(1)).get('run');
+  if (running) { shown = 'running'; watch(); } else if (asked && runs.some((r) => r.id === asked)) open(asked); else drawForm();
+})();
+}
+</script>
+</body>
+</html>
