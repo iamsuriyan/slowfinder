@@ -120,10 +120,22 @@ done
 python3 examples/wait_server.py $port 2> /dev/null & server=$!
 trap 'kill $server; rm -rf "$out" target/check.tmp*' EXIT
 until (: < /dev/tcp/127.0.0.1/$port) 2> /dev/null; do kill -0 $server || exit 1; done
+# Some disks confirm a save at once. Then there is no wait to find.
+slow_saves=false
+python3 -c '
+import os, sys, time
+fd = os.open("target/check.tmp", os.O_WRONLY | os.O_CREAT)
+start = time.perf_counter()
+for _ in range(50):
+    os.write(fd, b"x")
+    os.fsync(fd)
+os.close(fd)
+sys.exit((time.perf_counter() - start) / 50 < 0.00015)' && slow_saves=true
 for e in "${wait[@]}"; do
   IFS='|' read -r f arg want line options <<< "$e"
   [[ $f == *$1* ]] || continue
   if [[ $f == *uvloop* ]] && ! "$python" -c 'import uvloop' 2> /dev/null; then skip "$f" uvloop; continue; fi
+  if [[ $f == save_bad.c ]] && ! $slow_saves; then skip "$f" "a disk where saving takes time"; continue; fi
   bin=$out/${f//./_}; [ -x "$bin" ] || bin=examples/$f
   arg=${arg/PORT/$port}; arg=${arg/FILE/target/check.tmp}
   # shellcheck disable=SC2086,SC2046
