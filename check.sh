@@ -138,7 +138,7 @@ for e in "${wait[@]}"; do
   IFS='|' read -r f arg want line options <<< "$e"
   [[ $f == *$1* ]] || continue
   if [[ $f == *uvloop* ]] && ! "$python" -c 'import uvloop' 2> /dev/null; then skip "$f" uvloop; continue; fi
-  if [[ $f == save_bad.c ]] && ! $slow_saves; then skip "$f" "a disk where saving takes time"; continue; fi
+  if [[ $f == save_bad.* ]] && ! $slow_saves; then skip "$f" "a disk where saving takes time"; continue; fi
   bin=$out/${f//./_}; [ -x "$bin" ] || bin=examples/$f
   arg=${arg/PORT/$port}; arg=${arg/FILE/target/check.tmp}
   # shellcheck disable=SC2086,SC2046
