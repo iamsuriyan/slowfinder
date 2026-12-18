@@ -234,13 +234,10 @@ pub fn sample(target: &Target, work: &WorkDir) -> Result<(Vec<Row>, bool), Strin
         .map_err(|e| format!("Could not start {}: {e}", target.command[0]))?;
     let rows: Vec<Row> =
         std::fs::read_to_string(&out).unwrap_or_default().lines().filter_map(parse).collect();
-    if !status.success() {
-        if rows.is_empty() {
-            return Err(format!("The program failed ({status})."));
-        }
-        eprintln!("slowfinder: the program ended with {status}. Judging what ran before that.");
+    if !status.success() && rows.is_empty() {
+        return Err(format!("The program failed ({status})."));
     }
-    Ok((rows, !status.success()))
+    Ok((rows, crate::target::check_end(&status)))
 }
 
 fn parse(line: &str) -> Option<Row> {

@@ -110,7 +110,15 @@ pub fn analyze(samples: &[Sample], language: Language, min_share: Option<f64>) -
     findings.sort_by(|a, b| b.time_share.total_cmp(&a.time_share));
 
     let busiest = hardware::busiest_own_code(&samples, total, language);
+    let mut notes = Vec::new();
+    if !samples.iter().any(|s| s.kind == Kind::Memory) {
+        notes.push("This CPU gave no memory samples, so memory problems were not checked.".to_string());
+    }
+    if !samples.iter().any(|s| s.kind == Kind::BranchMiss) {
+        notes.push("This computer gave no CPU counters (common in virtual machines), so wrong guesses at `if`s were not checked.".to_string());
+    }
     Report {
+        notes,
         evidence: format!("{cycles} time samples, {count} memory loads"),
         background: background as f64 / (background + total).max(1) as f64,
         too_short: cycles < 200,

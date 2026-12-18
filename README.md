@@ -4,14 +4,26 @@ Runs your program, finds the slow line, explains why in plain English, and
 checks whether your fix really made it faster. It uses the CPU's own sensors
 and fixed rules. No AI.
 
-## Use
+## Install
 
-    cargo build --release
+Linux on x86-64:
+
+    curl -fsSL https://raw.githubusercontent.com/iamsuriyan/slowfinder/main/install.sh | sh
+
+It downloads the latest release, checks its checksum, puts `slowfinder` in
+`~/.local/bin` and runs `slowfinder doctor`, which says what works on this
+computer and how to fix what doesn't. Most of it needs Linux `perf`:
+
+    sudo apt install linux-tools-common linux-tools-$(uname -r)    # Ubuntu
     sudo sysctl -w kernel.perf_event_paranoid=2    # resets at reboot; not needed for Python
 
-    ./target/release/slowfinder find examples/wasted.js
-    ./target/release/slowfinder grow 'node examples/grow_bad.js 30000' 'node examples/grow_bad.js 90000'
-    ./target/release/slowfinder prove 'node examples/wasted.js' 'node examples/fixed.js'
+Or build it yourself with `cargo build --release`.
+
+## Use
+
+    slowfinder find examples/wasted.js
+    slowfinder grow 'node examples/grow_bad.js 30000' 'node examples/grow_bad.js 90000'
+    slowfinder prove 'node examples/wasted.js' 'node examples/fixed.js'
 
 - `find` runs the program once and looks for code that wastes the CPU's time.
 - `grow` runs it on a small and a bigger input and looks for slow algorithms:
@@ -22,6 +34,7 @@ and fixed rules. No AI.
 - `ui` opens a dashboard in the browser that runs all of these and keeps the
   results in `~/.local/state/slowfinder/runs`. It only listens on this computer,
   and every start makes a new secret link.
+- `doctor` says which of these work on this computer.
 
 | Language | Command | Needs |
 |---|---|---|
@@ -42,6 +55,8 @@ and fixed rules. No AI.
 | Heavy regex use, charged to the class that calls it | Java | Regex matching takes 5%+ of CPU time |
 | `for...of` that Node did not optimize | JS, TS | Node's iterator helper takes 10%+ of CPU time |
 | Number work in a plain Python loop | Python | The loop takes 20%+ of CPU time, not counting library calls or comprehensions |
+| A small function called very often | Python | 100,000+ calls of under 50 µs each, together 10%+ of CPU time. If its first 1,000 calls often had the same input and gave the same answer, it suggests `functools.cache` |
+| The same work done twice | Python | A function got an input it already had in 20%+ of its first 1,000 calls, and that repeated work is 5%+ of CPU time |
 
 Use `find --min-share 1 ...` to also see problems from 1% of CPU time up. Big
 programs often spread their time over many functions.
@@ -66,7 +81,19 @@ calls a library, so read the "mostly called from" line.
 It reports a line that spends 10%+ of the run time waiting, says how often and
 for what, and whether the waits come one after another. Three or more at the
 same time are fine, except for a lock. Waiting for work or for other threads is
-normal and not reported. The program has to end by itself.
+normal and not reported.
+
+For a server, which never ends by itself, send it some work and press Ctrl+C,
+or let the tool stop it:
+
+    slowfinder wait --for 30 server.py      # also works with find and grow
+
+It then reports on what ran until it stopped. Waits still going on at that
+moment are not counted.
+
+It also says how busy the graphics card was for the program (NVIDIA through
+`nvidia-smi`, others through Linux), and reports the card when it works for
+more than half of the run. It can't see what the card does.
 
 | Language | How | Needs |
 |---|---|---|
@@ -86,6 +113,11 @@ and Python with `uvloop`. It then only says how long the main thread waited.
 
     cargo test     # the rules, on made-up data
     ./check.sh     # every example: right problem, right line, no false alarms
+    tests/ui.sh    # the dashboard, in a headless Chrome or Chromium
+
+`check.sh` skips the examples that need a sensor this computer doesn't have.
+`SLOWFINDER_SENSORS=counters` or `=timer` pretends that a sensor is missing,
+to check what happens on other CPUs. GitHub runs all three on every push.
 
 ## How it works
 
@@ -98,8 +130,14 @@ and Python with `uvloop`. It then only says how long the main thread waited.
 
 ## Limits
 
-- `find` and `grow` need, except for Python, Linux on an AMD CPU with IBS. Tested on one
-  machine (Ryzen 7 7435HS), with Node 24, Java 25 and Python 3.14.
+- Linux only, x86-64. Mac and Windows don't have `perf`, and the sensors work
+  differently there.
+- `find` and `grow` work best on AMD CPUs with IBS (Zen and newer) and on Intel
+  CPUs with load sampling (most since 2008). Without them, as in most virtual
+  machines, the memory rules are skipped; without CPU counters too, the branch
+  rule is. The report says so. Tested on one machine (Ryzen 7 7435HS), with
+  Node 24, Java 25 and Python 3.14; Intel support is written from Intel's
+  documentation and not yet tested on a real Intel CPU.
 - `wait` was tested on 23 examples and 14 open-source programs. It found real
   waits in curl, SQLite, Redis, pip, npm, Maven and sqlite-utils, some of them
   caused by how the test used the program.
@@ -113,8 +151,10 @@ and Python with `uvloop`. It then only says how long the main thread waited.
   now examples that must stay quiet. Expect more cases like these.
 - Time is counted without Java's and Node's background threads, which compile
   code and clean up memory.
-- Not checked: linked lists, garbage collection, wasteful writes, and work done
-  on a graphics card.
+- Not checked: linked lists, garbage collection, wasteful writes, and what
+  happens inside a graphics card.
+- Python's call counts are estimates, often 10% to 30% low, so they are shown
+  as "over N". Checking for repeated inputs adds about 10% to 20% to the run.
 - Python: main thread only, and scripts only (no `python -m`).
 - Bundled or minified JavaScript is reported at its position in the bundle.
 - `prove` times the whole program, including startup.

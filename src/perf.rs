@@ -51,7 +51,7 @@ const LVL_L1: u64 = 0x08;
 const LVL_LFB: u64 = 0x10;
 const LVL_L2: u64 = 0x20;
 
-const JAVA_AGENTS: [&str; 3] =
+pub const JAVA_AGENTS: [&str; 3] =
     ["/usr/lib/libperf-jvmti.so", "/usr/lib64/libperf-jvmti.so", "/usr/lib/linux-tools/libperf-jvmti.so"];
 
 /// What `Kind::Cycles` samples count.
@@ -62,11 +62,61 @@ pub enum Measure {
     Work,
 }
 
+/// The perf events this computer offers, as found in /sys.
+#[derive(Debug, PartialEq)]
+pub struct Sensors {
+    /// The CPU's counters: `cpu`, or one per kind of core on Intel CPUs that
+    /// have two. None in most virtual machines, where only the timer works.
+    pub cores: Vec<String>,
+    /// Events that sample memory loads with their addresses.
+    pub memory: Vec<String>,
+}
+
+/// Memory samples, about one load in every 60,000.
+const IBS_PERIOD: u32 = 200_003;
+const LOADS_PERIOD: u32 = 50_021;
+
+pub fn sensors() -> Sensors {
+    sensors_in(Path::new("/sys/bus/event_source/devices"), &std::env::var("SLOWFINDER_SENSORS").unwrap_or_default())
+}
+
+/// `limit` is for testing: "counters" leaves out memory, "timer" all counters.
+fn sensors_in(devices: &Path, limit: &str) -> Sensors {
+    let has = |p: String| devices.join(p).exists();
+    let mut cores: Vec<String> =
+        ["cpu", "cpu_core", "cpu_atom", "cpu_lowpower"].iter().filter(|p| has(p.to_string())).map(|p| p.to_string()).collect();
+    let mut memory = Vec::new();
+    if has("ibs_op".into()) {
+        // AMD: samples every kind of instruction, loads among them.
+        memory.push(format!("ibs_op/swfilt=1,period={IBS_PERIOD}/u"));
+    } else {
+        // Intel: a load latency of 3 cycles or more takes in L1 hits too.
+        for p in &cores {
+            if !has(format!("{p}/events/mem-loads")) {
+                continue;
+            }
+            let loads = format!("{p}/mem-loads,ldlat=3,period={LOADS_PERIOD}/");
+            memory.push(if has(format!("{p}/events/mem-loads-aux")) {
+                format!("{{{p}/mem-loads-aux/,{loads}}}:Pu")
+            } else {
+                format!("{loads}Pu")
+            });
+            if has(format!("{p}/events/mem-stores")) {
+                memory.push(format!("{p}/mem-stores,period={LOADS_PERIOD}/Pu"));
+            }
+        }
+    }
+    if limit == "counters" || limit == "timer" {
+        memory.clear();
+    }
+    if limit == "timer" {
+        cores.clear();
+    }
+    Sensors { cores, memory }
+}
+
 /// Also says whether the program ended with an error.
 pub fn record(target: &Target, work: &WorkDir, measure: Measure) -> Result<(Vec<Sample>, bool), String> {
-    if !Path::new("/sys/bus/event_source/devices/ibs_op").exists() {
-        return Err("For this language, only AMD CPUs with IBS memory sampling are supported so far.".into());
-    }
     let level: i32 = std::fs::read_to_string("/proc/sys/kernel/perf_event_paranoid")
         .ok()
         .and_then(|s| s.trim().parse().ok())
@@ -112,14 +162,23 @@ pub fn record(target: &Target, work: &WorkDir, measure: Measure) -> Result<(Vec<
         .unwrap_or(100_000);
     let frequency = cap.clamp(1, 2999);
     let counter = if measure == Measure::Time { "cycles" } else { "instructions" };
+    let sensors = sensors();
+    let mut events: Vec<String> = Vec::new();
+    for p in &sensors.cores {
+        events.push(format!("{p}/{counter},freq={frequency},call-graph=fp/u"));
+        events.push(format!("{p}/branch-misses,period=20011/u"));
+    }
+    if sensors.cores.is_empty() {
+        // Without counters, the kernel's timer still measures time.
+        events.push(format!("cpu-clock/freq={frequency},call-graph=fp/u"));
+    }
+    events.extend(sensors.memory);
 
     let mut data = work.0.join("perf.data");
     let mut recorder = perf(work);
     recorder
         .args(["record", "-q", "-d", "-k", "mono", "--user-callchains"])
-        .args(["-e", &format!("cpu/{counter},freq={frequency},call-graph=fp/u")])
-        .args(["-e", "cpu/branch-misses,period=20011/u"])
-        .args(["-e", "ibs_op/swfilt=1,period=200003/u"])
+        .args(events.iter().flat_map(|e| ["-e", e]))
         .arg("-o")
         .arg(&data)
         .arg("--")
@@ -141,13 +200,10 @@ pub fn record(target: &Target, work: &WorkDir, measure: Measure) -> Result<(Vec<
     let fields = "comm,tid,period,event,addr,data_src,ip,sym,symoff,dso,dsoff";
     let text = run_perf(perf(work).args(["script", "--no-inline", "-F", fields, "-i"]).arg(&data))?;
     let samples = parse_samples(&text);
-    if !status.success() {
-        if samples.is_empty() {
-            return Err(failure);
-        }
-        eprintln!("slowfinder: the program ended with {status}. Judging what ran before that.");
+    if !status.success() && samples.is_empty() {
+        return Err(failure);
     }
-    Ok((samples, !status.success()))
+    Ok((samples, crate::target::check_end(&status)))
 }
 
 /// Keeps perf's cache of binaries out of the user's home folder.
@@ -201,12 +257,30 @@ fn finish(pending: &mut Option<(Sample, bool)>, samples: &mut Vec<Sample>) {
     }
 }
 
+/// What an event's samples are, from its name as perf prints it, such as
+/// `cpu_core/cycles,freq=2999,call-graph=fp/u:`.
+fn kind_of(event: &str) -> Option<Kind> {
+    let event = event.strip_suffix(':')?;
+    if event.contains("mem-loads-aux") {
+        None
+    } else if ["ibs_op/", "/mem-loads", "/mem-stores"].iter().any(|e| event.contains(e)) {
+        Some(Kind::Memory)
+    } else if event.contains("/branch-misses") {
+        Some(Kind::BranchMiss)
+    } else if ["/cycles", "/instructions"].iter().any(|e| event.contains(e)) || event.starts_with("cpu-clock") {
+        Some(Kind::Cycles)
+    } else {
+        None
+    }
+}
+
 fn parse_header(line: &str) -> Option<(Sample, &str)> {
-    let events = [
-        ("cpu/cycles", Kind::Cycles),
-        ("cpu/instructions", Kind::Cycles),
-        ("cpu/branch-misses", Kind::BranchMiss), ("ibs_op/", Kind::Memory)];
-    let (start, kind) = events.iter().find_map(|(name, kind)| Some((line.find(name)?, *kind)))?;
+    let mut at = 0;
+    let (start, kind) = line.split(' ').find_map(|word| {
+        let start = at;
+        at += word.len() + 1;
+        Some((start, kind_of(word)?))
+    })?;
     let (rest, weight) = line[..start].trim_end().rsplit_once(' ')?;
     let (thread, thread_id) = rest.trim_end().rsplit_once(' ')?;
     let mut head = line[start..].split_whitespace();
@@ -263,6 +337,38 @@ mod tests {
         assert_eq!((s.thread.as_str(), s.addr), ("C2 CompilerThre", 0x7ed3c7a9ca08));
         assert_eq!(s.at.function, "sum(std::vector<P, A> const&, float)");
         assert_eq!((s.at.binary.as_str(), s.at.offset), ("/tmp/a b", 0x1470));
+    }
+
+    #[test]
+    fn reads_events_of_other_cpus() {
+        let s = parse_samples("a 1 1001001 cpu-clock/freq=999,call-graph=fp/u: 0 1e05080021 |OP N/A|BLK  N/A\n\t 672c24 f+0x4 (/x+0x10)\n");
+        assert_eq!((s[0].kind, s[0].weight, s[0].at.function.as_str()), (Kind::Cycles, 1001001, "f"));
+        let s = parse_samples("a b 2 7 cpu_atom/branch-misses,period=20011/u: 0 0 |OP N/A|BLK  N/A 1 f (/x+0x10)");
+        assert_eq!((s[0].kind, s[0].thread.as_str()), (Kind::BranchMiss, "a b"));
+        let s = parse_samples("a 2 7 cpu_core/mem-loads,ldlat=3,period=50021/Pu: 7f00 842 |OP LOAD|LVL L3 hit|BLK  N/A 1 f (/x+0x10)");
+        assert!(s[0].kind == Kind::Memory && s[0].is_slow);
+        assert!(parse_samples("a 2 7 cpu_core/mem-loads-aux/: 0 0 |OP N/A|BLK  N/A 1 f (/x+0x10)").is_empty());
+    }
+
+    #[test]
+    fn finds_the_sensors_of_each_cpu() {
+        let dir = std::env::temp_dir().join(format!("slowfinder-sensors-{}", std::process::id()));
+        let make = |paths: &[&str]| {
+            let _ = std::fs::remove_dir_all(&dir);
+            for p in paths {
+                std::fs::create_dir_all(dir.join(p)).unwrap();
+            }
+            sensors_in(&dir, "")
+        };
+        let amd = make(&["cpu", "ibs_op"]);
+        assert_eq!((amd.cores, amd.memory), (vec!["cpu".to_string()], vec![format!("ibs_op/swfilt=1,period={IBS_PERIOD}/u")]));
+        let hybrid = make(&["cpu_core/events/mem-loads", "cpu_core/events/mem-loads-aux", "cpu_atom/events/mem-loads"]);
+        assert_eq!(hybrid.cores, ["cpu_core", "cpu_atom"]);
+        assert!(hybrid.memory[0].starts_with("{cpu_core/mem-loads-aux/,cpu_core/mem-loads,ldlat=3,"));
+        assert_eq!(hybrid.memory[1], format!("cpu_atom/mem-loads,ldlat=3,period={LOADS_PERIOD}/Pu"));
+        assert_eq!(make(&["software"]), Sensors { cores: vec![], memory: vec![] });
+        assert_eq!(sensors_in(&dir, "timer").cores.len(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

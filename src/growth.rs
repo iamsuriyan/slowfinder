@@ -52,7 +52,11 @@ const FIX: &str = "it probably goes through all the data again for every item. L
        map or set, remember earlier results, or stop as soon as the answer is known.";
 
 pub fn run(args: &[String]) -> Result<(), String> {
-    let (times, commands) = target::take_option(args, "--times");
+    let (run_for, args) = target::take_option(args, "--for");
+    if let Some(seconds) = run_for {
+        target::set_run_for(&seconds)?;
+    }
+    let (times, commands) = target::take_option(&args, "--times");
     let times = times.map(|n| n.parse::<f64>().map_err(|_| "--times needs a number, such as 4")).transpose()?;
     let [small, big] = &commands[..] else {
         return Err("grow needs two quoted commands: a small input and a bigger one".into());

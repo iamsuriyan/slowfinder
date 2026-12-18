@@ -237,10 +237,25 @@ time(Atomics, 'wait', 'threads');
 syncBuiltinESMExports();
 
 const hook = createHook({ init, before, destroy: endOp }).enable();
-process.on('exit', () => {
+let saved = false;
+function save() {
+  if (saved) return;
+  saved = true;
   hook.disable();
   const { idle } = performance.eventLoopUtilization();
   if (threadId === 0) rows.push([0, idle, 'main', 'idle', '']);
   const text = rows.map((r) => r.map((c) => String(c).replace(/[\t\n]/g, ' ')).join('\t') + '\n').join('');
   if (out) write(`${out}.${process.pid}.${threadId}`, text);
-});
+}
+process.on('exit', save);
+// Ctrl+C: Node stops without its 'exit' event. If the program has no handler
+// of its own, save and then stop the way Node would have.
+for (const name of ['SIGINT', 'SIGTERM']) {
+  const stop = () => {
+    if (process.listenerCount(name) > 1) return;
+    save();
+    process.removeListener(name, stop);
+    process.kill(process.pid, name);
+  };
+  if (threadId === 0) process.on(name, stop);
+}

@@ -7,7 +7,7 @@
 
 use crate::growth::split_words;
 use crate::json::{Json, RESULT_VARIABLE};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::DirBuilderExt;
@@ -269,7 +269,7 @@ fn start(server: &Arc<Server>, form: &HashMap<String, String>) -> Result<String,
         "find" => "--min-share",
         "grow" => "--times",
         "prove" => "--runs",
-        "wait" => "",
+        "wait" => "--for",
         _ => return Err("Unknown kind of check.".into()),
     };
     if !option.is_empty() && !flag.is_empty() {
@@ -354,29 +354,9 @@ fn stop(server: &Server) -> Answer {
     let mut current = server.job.lock().unwrap();
     let job = current.as_mut().ok_or((400, "Nothing is running.".to_string()))?;
     job.stopped = true;
-    let list: Vec<String> = with_children(job.process).iter().map(u32::to_string).collect();
+    let list: Vec<String> = crate::target::with_children(job.process).iter().map(u32::to_string).collect();
     let _ = Command::new("kill").arg("-KILL").args(&list).stderr(Stdio::null()).status();
     Ok("{}".into())
-}
-
-/// The process and everything it started, itself first.
-fn with_children(process: u32) -> Vec<u32> {
-    let parent = |id: u32| -> Option<u32> {
-        let stat = std::fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
-        stat.rsplit(')').next()?.split_whitespace().nth(1)?.parse().ok()
-    };
-    let all = std::fs::read_dir("/proc").into_iter().flatten().flatten();
-    let pairs: Vec<(u32, u32)> =
-        all.filter_map(|e| e.file_name().to_str()?.parse().ok()).filter_map(|id| Some((id, parent(id)?))).collect();
-    let mut found = vec![process];
-    let mut seen = BTreeSet::from([process]);
-    let mut next = 0;
-    while next < found.len() {
-        let of = found[next];
-        found.extend(pairs.iter().filter(|(id, p)| *p == of && seen.insert(*id)).map(|(id, _)| *id));
-        next += 1;
-    }
-    found
 }
 
 /// A stopped check can't delete its own temporary folders.
@@ -404,7 +384,7 @@ mod tests {
     #[test]
     fn finds_started_programs() {
         let mut child = Command::new("sleep").arg("5").spawn().unwrap();
-        assert!(with_children(std::process::id()).contains(&child.id()));
+        assert!(crate::target::with_children(std::process::id()).contains(&child.id()));
         child.kill().unwrap();
         child.wait().unwrap();
     }

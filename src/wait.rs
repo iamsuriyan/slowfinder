@@ -101,6 +101,7 @@ struct Finding {
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
+    let (_, args) = target::leading_options(args, &["--for"])?;
     let target = target::find_target(args)?;
     let work = WorkDir::new()?;
     let (waits, total) = record(&target, &work)?;
@@ -117,7 +118,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
         seconds(waiting),
         100.0 * waiting / total
     );
-    let note = if !findings.is_empty() {
+    let card = crate::gpu::last_use();
+    let card_busy = card.as_ref().is_some_and(|u| u.share >= crate::gpu::MOSTLY);
+    let note = if !findings.is_empty() || card_busy {
         String::new()
     } else if waiting < total * MIN_SHARE && unclear >= total * MIN_SHARE {
         format!(
@@ -133,12 +136,24 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if !note.is_empty() {
         println!("{note}");
     }
-    let shown: Vec<Json> = findings.iter().take(MAX_SHOWN).map(|f| show(f, total, target.language)).collect();
+    let mut notes: Vec<Json> = Vec::new();
+    if !note.is_empty() {
+        notes.push(note.into());
+    }
+    let mut shown: Vec<Json> = Vec::new();
+    if let Some(card) = card.as_ref().filter(|_| card_busy) {
+        println!("\nWAITING: the graphics card\n  why: {}\n  fix: {}", card.why(), crate::gpu::Use::FIX);
+        shown.push(json::finding("the graphics card", None, &[], &[card.why()], crate::gpu::Use::FIX, card.share));
+    } else if let Some(card) = card.as_ref().and_then(|u| u.note()) {
+        println!("{card}");
+        notes.push(card.into());
+    }
+    shown.extend(findings.iter().take(MAX_SHOWN).map(|f| show(f, total, target.language)));
     json::save_result(vec![
         ("total", total.into()),
         ("waiting", waiting.into()),
         ("unclear", unclear.into()),
-        ("notes", Json::List(if note.is_empty() { Vec::new() } else { vec![note.into()] })),
+        ("notes", Json::List(notes)),
         ("findings", Json::List(shown)),
     ]);
     Ok(())
@@ -382,17 +397,9 @@ fn start(command: &mut Command) -> Result<f64, String> {
 /// Also returns the process id.
 fn start_with_id(command: &mut Command) -> Result<(f64, u32), String> {
     let begin = Instant::now();
-    let mut id = 0;
-    let status = command
-        .spawn()
-        .and_then(|mut child| {
-            id = child.id();
-            child.wait()
-        })
+    let (status, id) = target::run_to_end(command)
         .map_err(|e| format!("Could not start {}: {e}", command.get_program().to_string_lossy()))?;
-    if !status.success() {
-        eprintln!("slowfinder: the program ended with {status}. Judging what ran before that.");
-    }
+    crate::target::check_end(&status);
     Ok((begin.elapsed().as_secs_f64(), id))
 }
 

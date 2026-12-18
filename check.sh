@@ -6,30 +6,44 @@
 cd "$(dirname "$0")" || exit 1
 cargo build --release -q || exit 1
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
+# Some rules need sensors that not every CPU has. Without them, skip.
+doctor=$(./target/release/slowfinder doctor)
+has() { grep -q "^  $1 *yes" <<< "$doctor"; }
+can() {
+  case $1 in
+    memory) has "memory sensor" ;;
+    counters) has "CPU counters" ;;
+    *) return 0 ;;
+  esac
+}
+skipped=0
+skip() { skipped=$((skipped + 1)); printf 'skip  %-22s needs %s\n' "$1" "$2"; }
+# name | text that must be in the only finding, or nothing | line | sensor needed
 expect=(
-  "wasted.c|never used|9"          "fixed.c|"             "all_used.c|"
-  "wasted.cpp|never used|7"        "wasted.rs|never used|6"
+  "wasted.c|never used|9|memory"          "fixed.c|"             "all_used.c|"
+  "wasted.cpp|never used|7|memory"        "wasted.rs|never used|6|memory"
   "list_ok.c|"                  "text_ok.py|"
-  "wasted.js|never used|13"         "fixed.js|"
-  "wasted.ts|helper function|13"    "fixed.ts|never used|14"
-  "Wasted.java|never used|13"       "Fixed.java|"
+  "wasted.js|never used|13|memory"         "fixed.js|"
+  "wasted.ts|helper function|13"    "fixed.ts|never used|14|memory"
+  "Wasted.java|never used|13|memory"       "Fixed.java|"
   "wasted.py|plain Python|14"       "fixed.py|"
   "calls_bad.py|functools.cache|8"  "calls_fixed.py|"
   "repeat_bad.py|same input again|16"  "repeat_fixed.py|"
-  "branches_bad.c|guessing wrong|8"  "branches_fixed.c|"   "Branches.java|guessing wrong|8"
-  "sharing_bad.c|side by side|8"     "sharing_fixed.c|"    "sharing_same_bad.cpp|same value|8"
+  "branches_bad.c|guessing wrong|8|counters"  "branches_fixed.c|"   "Branches.java|guessing wrong|8|counters"
+  "sharing_bad.c|side by side|8|memory"     "sharing_fixed.c|"    "sharing_same_bad.cpp|same value|8|memory"
   "alloc_bad.c|small pieces|12"       "alloc_fixed.c|"      "alloc_bad.rs|small pieces"
-  "grid_bad.c|jumps 32000 bytes|10"   "grid_fixed.c|"       "grid_runtime_bad.c|whole row|8"
+  "grid_bad.c|jumps 32000 bytes|10|memory"   "grid_fixed.c|"       "grid_runtime_bad.c|whole row|8|memory"
 )
-# name | small | big | text that must be in the finding, or nothing
+# name | small | big | text that must be in the finding, or nothing | sensor needed
 grow=(
   "grow_bad.c|60000|180000|contains"    "grow_bad.rs|40000|120000|contains"
   "grow_bad.js|30000|90000|unique"      "grow_fixed.js|1000000|3000000|"
-  "GrowBad.java|40000|120000|GrowBad"    "grow_bad.py|16000|48000|unique"
+  "GrowBad.java|40000|120000|GrowBad|counters"    "grow_bad.py|16000|48000|unique"
   "grow_fixed.py|2000000|6000000|"
 )
-# name | argument | text that must be in the only findings, or nothing | line
-# PORT is a server that answers after 5 ms. FILE is on a real disk.
+# name | argument | text that must be in the only findings, or nothing | line | options
+# PORT is a server that answers after 5 ms. FILE is on a real disk. The
+# workers never end, like servers.
 port=$((20000 + RANDOM % 20000))
 wait=(
   "wait_bad.py|PORT|one after another|7"         "wait_fixed.py|PORT|"
@@ -45,6 +59,8 @@ wait=(
   "wait_stream.py|PORT|rest of an answer|9"    "wait_stream.js|PORT|rest of an answer|5"
   "wait_stream.c|PORT|rest of an answer|17"     "WaitStream.java|PORT|rest of an answer|10"
   "idle_ok.py||"                                 "idle_ok.cpp||"
+  "worker_bad.py|PORT|one after another|8|--for 2"   "worker_bad.js|PORT|one after another|4|--for 2"
+  "worker_bad.c|PORT|one after another|16|--for 2"
 )
 for e in "${expect[@]}" "${grow[@]}" "${wait[@]}"; do
   f=${e%%|*}; bin=$out/${f//./_}
@@ -57,8 +73,9 @@ done
 wait
 failed=0
 for e in "${expect[@]}"; do
-  IFS='|' read -r f want line <<< "$e"
+  IFS='|' read -r f want line needs <<< "$e"
   [[ $f == *$1* ]] || continue
+  can "$needs" || { skip "$f" "$needs"; continue; }
   bin=$out/${f//./_}; [ -x "$bin" ] || bin=examples/$f
   # One at a time: running them together would disturb the measurements.
   ./target/release/slowfinder find "$bin" > "$out/report" 2> "$out/errors"
@@ -74,8 +91,9 @@ for e in "${expect[@]}"; do
   fi
 done
 for e in "${grow[@]}"; do
-  IFS='|' read -r f small big want <<< "$e"
+  IFS='|' read -r f small big want needs <<< "$e"
   [[ $f == *$1* ]] || continue
+  can "$needs" || { skip "$f" "$needs"; continue; }
   bin=$out/${f//./_}; [ -x "$bin" ] || bin=examples/$f
   ./target/release/slowfinder grow "$bin $small" "$bin $big" > "$out/report" 2> "$out/errors"
   if { [ -z "$want" ] && grep -q '^Found nothing that grows' "$out/report"; } ||
@@ -89,15 +107,16 @@ for e in "${grow[@]}"; do
     sed 's/^/      /' "$out/report" "$out/errors" | grep -v '^ *$' | head -30
   fi
 done
-python3 examples/wait_server.py $port & server=$!
+python3 examples/wait_server.py $port 2> /dev/null & server=$!
 trap 'kill $server; rm -rf "$out" target/check.tmp*' EXIT
 until (: < /dev/tcp/127.0.0.1/$port) 2> /dev/null; do kill -0 $server || exit 1; done
 for e in "${wait[@]}"; do
-  IFS='|' read -r f arg want line <<< "$e"
+  IFS='|' read -r f arg want line options <<< "$e"
   [[ $f == *$1* ]] || continue
   bin=$out/${f//./_}; [ -x "$bin" ] || bin=examples/$f
   arg=${arg/PORT/$port}; arg=${arg/FILE/target/check.tmp}
-  ./target/release/slowfinder wait "$bin" $arg > "$out/report" 2> "$out/errors"
+  # shellcheck disable=SC2086
+  ./target/release/slowfinder wait $options "$bin" $arg > "$out/report" 2> "$out/errors"
   if { [ -z "$want" ] && ! grep -q '^WAITING' "$out/report" && grep -q '^--- slowfinder wait' "$out/report"; } ||
      { [ -n "$want" ] && grep -q "why:.*$want" "$out/report" && grep -q "^  at .*$f:$line\$" "$out/report"; }; then
     printf 'ok    %-22s wait: %s\n' "$f" "$(grep -m1 '  why' "$out/report")"
@@ -107,5 +126,5 @@ for e in "${wait[@]}"; do
     sed 's/^/      /' "$out/report" "$out/errors" | grep -v '^ *$' | head -40
   fi
 done
-echo "$failed failed"
+echo "$failed failed${skipped:+, $skipped skipped}"
 exit $((failed > 0))

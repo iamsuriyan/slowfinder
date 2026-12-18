@@ -22,6 +22,8 @@ pub struct Report {
     pub findings: Vec<Finding>,
     /// Busiest places, to show when there is nothing to fix.
     pub busiest: Vec<(String, f64)>,
+    /// What could not be checked on this computer.
+    pub notes: Vec<String>,
 }
 
 fn save(report: &Report) {
@@ -40,12 +42,16 @@ fn save(report: &Report) {
         ("too_short", report.too_short.into()),
         ("findings", Json::List(findings.collect())),
         ("busiest", Json::List(busiest.collect())),
+        ("notes", report.notes[..].into()),
     ]);
 }
 
 pub fn print(report: &Report) {
     save(report);
     println!("\n--- slowfinder: {} ---", report.evidence);
+    for note in &report.notes {
+        println!("{note}");
+    }
     if report.background >= 0.10 {
         println!(
             "Not counted below: {:.0}% of CPU time went to background compiling and memory cleanup.",

@@ -57,6 +57,7 @@ form .fields{background:var(--zone);border-radius:14px;padding:24px;margin-top:1
 .top .cmd{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}.top .meta{color:var(--soft);font-size:14px}
 .tools{display:flex;gap:8px;flex-wrap:wrap}
 .lead{font-size:18px;color:var(--soft);margin-top:12px;max-width:68ch}
+.note{color:var(--soft);margin-top:10px;max-width:68ch;padding-left:14px;border-left:3px solid var(--line)}
 .strip{display:flex;height:76px;border-radius:12px;overflow:hidden;background:var(--zone);margin-top:30px;gap:2px}
 .strip button,.strip div{padding:10px 14px;text-align:left;overflow:hidden;white-space:nowrap;line-height:1.3;font-size:14px;min-height:0}
 .strip button{background:var(--blue);color:#fff}.strip button:first-child{background:#e23a12}.strip button:hover{filter:brightness(1.08)}
@@ -110,7 +111,7 @@ const when = (id) => { const d = new Date(id), today = new Date().toDateString()
 const MODES = {
   find: { name: 'Which line is slow?', about: 'Runs your program once and looks for code that wastes time.', first: 'Program to run', hint: 'For example app.py data.csv, server.js or ./app', option: 'Ignore below (%)', holder: 'Automatic' },
   grow: { name: 'Will it cope with more data?', about: 'Runs a small and a bigger input and looks for work that explodes.', first: 'With a small input', second: 'With a bigger input', hint: 'Each should run for about a second or more', option: 'How many times bigger', holder: 'Automatic' },
-  wait: { name: 'What is it waiting for?', about: 'Finds time lost to the network, disk, locks or other programs.', first: 'Program to run', hint: 'It has to end by itself' },
+  wait: { name: 'What is it waiting for?', about: 'Finds time lost to the network, disk, locks or other programs.', first: 'Program to run', hint: 'For a server, set when to stop it', option: 'Stop after (seconds)', holder: 'When it ends' },
   prove: { name: 'Did my fix help?', about: 'Times the old and new version against each other.', first: 'Before', second: 'After', hint: 'Full commands, such as node old.js', option: 'Runs of each', holder: '7' },
 };
 let runs = [], info = { folder: '', examples: [] }, shown = null, draft = null, running = null, timer = null;
@@ -214,10 +215,11 @@ function drawRunning() {
   $('log').textContent = running.log || 'Nothing yet.';
 }
 
+const place = (f) => f.file ? `${base(f.file)}:${f.line}` : name(f.title);
 const strip = (found) => {
   const sum = found.reduce((a, f) => a + f.share, 0);
-  if (sum > 1.005) return `<div class="bars">${found.map((f, i) => bar(f.file ? `${base(f.file)}:${f.line}` : f.title, pct(f.share), f.share, i === 0)).join('')}</div>`;
-  return `<div class="strip">${found.map((f, i) => `<button data-go="f${i}" style="width:${f.share * 100}%" title="${esc(`${base(f.file)}:${f.line}`)} ${pct(f.share)}"><b>${pct(f.share)}</b>${esc(f.file ? `${base(f.file)}:${f.line}` : f.title)}</button>`).join('')}${sum < .97 ? `<div><b>${pct(1 - sum)}</b>the rest</div>` : ''}</div>`;
+  if (sum > 1.005) return `<div class="bars">${found.map((f, i) => bar(place(f), pct(f.share), f.share, i === 0)).join('')}</div>`;
+  return `<div class="strip">${found.map((f, i) => `<button data-go="f${i}" style="width:${f.share * 100}%" title="${esc(place(f))} ${pct(f.share)}"><b>${pct(f.share)}</b>${esc(place(f))}</button>`).join('')}${sum < .97 ? `<div><b>${pct(1 - sum)}</b>the rest</div>` : ''}</div>`;
 };
 const bar = (name, value, share, hot, small = '') => `<div class="bar ${hot ? 'hot' : ''}"><span><span>${esc(name)}</span><b>${esc(value)}</b></span><i style="width:${Math.max(0, Math.min(1, share)) * 100}%"></i>${small && `<small>${esc(small)}</small>`}</div>`;
 const card = (f, i, of) => `<section class="finding" id="f${i}"><header><h2>${esc(name(f.title))}</h2><span class="pct">${pct(f.share)} of ${of}</span></header>
@@ -242,11 +244,16 @@ function details(run) {
   if (run.mode === 'wait') return `<p class="lead">${esc(`It ran for ${secs(r.total)} and waited for ${secs(r.waiting)} of that. ${r.notes.join(' ')}`.replace(/`slowfinder find` or `grow`/, '“Which line is slow?”'))}</p>
     ${found.length ? strip(found) : ''}${found.map((f, i) => card(f, i, 'the run time')).join('')}`;
   return `<p class="lead">${r.too_short ? 'Give it a bigger input, so that it runs for a second or more.' : `Based on ${esc(r.evidence)}.${r.background >= .1 ? ` Another ${pct(r.background)} went to background work and is not counted.` : ''}${found.length ? '' : ' It only knows a few rules, so other problems may exist. Most time goes here:'}`}</p>
+    ${(r.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join('')}
     ${found.length ? strip(found) + found.map((f, i) => card(f, i, 'CPU time')).join('') : r.too_short ? '' : `<div class="bars">${r.busiest.map((b, i) => bar(b.name, pct(b.share), b.share, i === 0, b.from && `Called from ${b.from}`)).join('')}</div>`}`;
 }
 
 // A program that crashed early says little about the whole.
-const ended = (run) => { const m = run.result && /^slowfinder: the program ended with (.*?)\. Judging/m.exec(run.log); return m ? `<p class="warn">The program itself failed (${esc(m[1])}), so this only covers what ran before that. The full output below may say why.</p>` : ''; };
+const ended = (run) => {
+  if (run.result && /^slowfinder: the program was stopped\./m.test(run.log)) return '<p class="note">It was stopped before it ended by itself, so this covers what ran until then.</p>';
+  const m = run.result && /^slowfinder: the program ended with (.*?)\. Judging/m.exec(run.log);
+  return m ? `<p class="warn">The program itself failed (${esc(m[1])}), so this only covers what ran before that. The full output below may say why.</p>` : '';
+};
 
 function open(id) {
   const run = runs.find((r) => r.id === id);
