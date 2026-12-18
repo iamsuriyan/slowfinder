@@ -1,0 +1,32 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    # GitHub's machines are virtual and have no CPU counters, so this also
+    # tests what slowfinder does with only the timer.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Linux perf and strace
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)" strace
+          sudo sysctl -w kernel.perf_event_paranoid=2
+      - run: cargo test --locked
+      - run: cargo build --release --locked && ./target/release/slowfinder doctor
+      - run: ./check.sh
+      - run: tests/ui.sh

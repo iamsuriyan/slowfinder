@@ -1,0 +1,47 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    # Built on an old Linux, so that it also runs on old ones (glibc 2.31 and up).
+    container: ubuntu:20.04
+    steps:
+      - name: Tools
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q curl gcc git ca-certificates
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+      - uses: actions/checkout@v4
+      - name: Test and build
+        run: |
+          . "$HOME/.cargo/env"
+          cargo test --release --locked
+          cargo build --release --locked
+      - name: Package
+        run: |
+          mkdir dist
+          cp target/release/slowfinder README.md LICENSE dist/
+          strip dist/slowfinder
+          tar -czf slowfinder-x86_64-linux.tar.gz -C dist .
+          sha256sum slowfinder-x86_64-linux.tar.gz > slowfinder-x86_64-linux.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: slowfinder-x86_64-linux.tar.gz*
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" slowfinder-x86_64-linux.tar.gz slowfinder-x86_64-linux.tar.gz.sha256 \
+            --repo "$GITHUB_REPOSITORY" --title "slowfinder $GITHUB_REF_NAME" --generate-notes --verify-tag
