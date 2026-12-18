@@ -1,0 +1,20 @@
+#!/usr/bin/make -f
+export DH_VERBOSE = 1
+export CARGO_HOME = $(CURDIR)/debian/.cargo-home
+
+%:
+	dh $@
+
+override_dh_auto_clean:
+	rm -rf $(CURDIR)/target $(CARGO_HOME)
+
+override_dh_auto_build:
+	cargo build --release --offline --locked
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	cargo test --release --offline --locked
+endif
+
+override_dh_auto_install:
+	install -D -m 0755 target/release/slowfinder debian/slowfinder/usr/bin/slowfinder

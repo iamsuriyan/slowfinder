@@ -123,14 +123,17 @@ until (: < /dev/tcp/127.0.0.1/$port) 2> /dev/null; do kill -0 $server || exit 1;
 # Some disks confirm a save at once. Then there is no wait to find.
 slow_saves=false
 python3 -c '
-import os, sys, time
+import os, statistics, sys, time
 fd = os.open("target/check.tmp", os.O_WRONLY | os.O_CREAT)
-start = time.perf_counter()
+times = []
 for _ in range(50):
+    t0 = time.perf_counter()
     os.write(fd, b"x")
     os.fsync(fd)
+    times.append(time.perf_counter() - t0)
 os.close(fd)
-sys.exit((time.perf_counter() - start) / 50 < 0.00015)' && slow_saves=true
+# waitlib.c ignores calls shorter than 0.3 ms; use the median so one cold flush does not fool this.
+sys.exit(statistics.median(times) < 0.0005)' && slow_saves=true
 for e in "${wait[@]}"; do
   IFS='|' read -r f arg want line options <<< "$e"
   [[ $f == *$1* ]] || continue

@@ -1,0 +1,43 @@
+.TH SLOWFINDER 1 "December 2026" "slowfinder 0.1.1" "User Commands"
+.SH NAME
+slowfinder \- find the slow line in your program, in plain English
+.SH SYNOPSIS
+.B slowfinder
+.I COMMAND
+.RI [ OPTIONS ]
+.RI [ ARGS... ]
+.SH DESCRIPTION
+.B slowfinder
+runs your program, reads the CPU's own hardware performance sensors, explains
+which line is slow and why in plain English, and verifies whether a fix made
+the program faster using fixed rules without AI.
+.PP
+It supports C, C++, Rust, JavaScript, TypeScript, Java, and Python on Linux x86-64.
+.SH COMMANDS
+.TP
+.BI "find [--min-share " PERCENT "] [--for " SECONDS "] " "program [args...]"
+Run the program and report lines that waste CPU time (cache misses, branch
+mispredictions, false sharing, small allocations, unoptimized loops).
+.TP
+.BI "grow [--times " N "] [--for " SECONDS "] " "small-cmd big-cmd"
+Run the program on a small and a larger input to detect functions whose work
+grows super-linearly with input size.
+.TP
+.BI "wait [--for " SECONDS "] " "program [args...]"
+Identify lines waiting on network, disk, locks, or child processes.
+.TP
+.BI "prove [--runs " N "] " "before-cmd after-cmd"
+Benchmark two versions of a command and verify whether the new version is
+statistically faster.
+.TP
+.B doctor
+Check which CPU sensors, tools, and language runtimes work on the current system.
+.TP
+.B ui [--port N] [--no-open]
+Start a local browser dashboard storing results in
+.IR ~/.local/state/slowfinder/runs .
+.SH SEE ALSO
+.BR perf (1),
+.BR strace (1)
+.SH AUTHOR
+Suriyan <suriyandhanapal081@gmail.com>

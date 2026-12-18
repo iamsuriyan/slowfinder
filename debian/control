@@ -1,0 +1,31 @@
+Source: slowfinder
+Section: devel
+Priority: optional
+Maintainer: Suriyan <suriyandhanapal081@gmail.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ cargo,
+ rustc,
+Standards-Version: 4.7.4
+Homepage: https://github.com/iamsuriyan/slowfinder
+Vcs-Browser: https://github.com/iamsuriyan/slowfinder
+Vcs-Git: https://github.com/iamsuriyan/slowfinder.git
+Rules-Requires-Root: no
+
+Package: slowfinder
+Architecture: amd64
+Depends:
+ ${shlibs:Depends},
+ ${misc:Depends},
+Recommends:
+ linux-perf | linux-tools-common,
+Suggests:
+ strace,
+Description: find the slow line in your program, in plain English
+ slowfinder runs your program, reads the CPU's own hardware performance
+ sensors, explains which line is slow and why in plain English, and checks
+ whether a fix actually made it faster using fixed rules and no AI.
+ .
+ It supports C, C++, Rust, JavaScript, TypeScript, Java, and Python, and
+ includes subcommands to detect algorithmic growth issues, I/O and lock
+ waits, and a local web dashboard.
