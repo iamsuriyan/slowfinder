@@ -1,7 +1,7 @@
 Source: slowfinder
 Section: devel
 Priority: optional
-Maintainer: Suriyan <suriyandhanapal081@gmail.com>
+Maintainer: Suriyan <suriyandhanapal@gmail.com>
 Build-Depends:
  debhelper-compat (= 13),
  cargo,

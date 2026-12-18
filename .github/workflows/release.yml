@@ -46,7 +46,7 @@ jobs:
           Depends: libc6 (>= 2.31)
           Recommends: linux-tools-common
           Suggests: linux-perf, strace
-          Maintainer: Suriyan <suriyandhanapal081@gmail.com>
+          Maintainer: Suriyan <suriyandhanapal@gmail.com>
           Homepage: https://github.com/iamsuriyan/slowfinder
           Description: Find the slow line in your program, in plain English
            Runs your program, reads the CPU's own sensors, explains why a line

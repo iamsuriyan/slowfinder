@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: slowfinder
-Upstream-Contact: Suriyan <suriyandhanapal081@gmail.com>
+Upstream-Contact: Suriyan <suriyandhanapal@gmail.com>
 Source: https://github.com/iamsuriyan/slowfinder
 
 Files: *
@@ -8,7 +8,7 @@ Copyright: 2026 Suriyan
 License: Expat
 
 Files: debian/*
-Copyright: 2026 Suriyan <suriyandhanapal081@gmail.com>
+Copyright: 2026 Suriyan <suriyandhanapal@gmail.com>
 License: Expat
 
 License: Expat
