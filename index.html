@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slowfinder: find the slow line, in plain English</title>
+<meta name="description" content="slowfinder runs your program, reads the CPU's own sensors, and says which line is slow, why, and how to fix it. Then it proves the fix. No AI.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%231240e0'/%3E%3Cpath d='M3 5h10M3 8h6M3 11h8' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0c1330,#e9edfb);--soft:light-dark(#56607f,#9aa5c9);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#d5ddf6,#27304e);--blue:#1240e0;--link:light-dark(#1240e0,#8fa8ff);--hot:light-dark(#e23a12,#ff7a55);--mono:ui-monospace,"JetBrains Mono","Cascadia Code","Ubuntu Mono",monospace;--sans:Inter,"Ubuntu Sans",Ubuntu,system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--sans)}
+a{color:var(--link)}
+:focus-visible{outline:3px solid #7b98ff;outline-offset:2px}
+code,pre{font-family:var(--mono)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(36px,6vw,68px);line-height:1.02;letter-spacing:-.035em;font-weight:700;text-wrap:balance}
+h2{font-size:clamp(26px,3.4vw,38px);line-height:1.1;letter-spacing:-.025em;font-weight:680;text-wrap:balance}
+h3{font-size:19px;line-height:1.3;letter-spacing:-.01em}
+.wrap{max-width:1120px;margin-inline:auto;padding-inline:clamp(18px,5vw,48px)}
+header{background:var(--blue);color:#fff}
+nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:22px}
+.brand{display:flex;align-items:center;gap:11px;font-size:21px;font-weight:680;letter-spacing:-.02em;color:#fff;text-decoration:none}
+.brand i{display:grid;gap:4px;width:24px}.brand i::before,.brand i::after,.brand b{content:"";display:block;height:4px;border-radius:2px;background:#fff}.brand b{width:100%;background:#ff8a67}.brand i::before{width:70%}.brand i::after{width:45%}
+nav a.plain{color:#fff;font-weight:600;text-decoration:none;padding:10px 16px;border:1px solid #ffffff55;border-radius:10px}
+nav a.plain:hover{background:#ffffff1c}
+.hero{padding-block:clamp(40px,8vw,96px) clamp(48px,8vw,104px);display:grid;gap:28px}
+.hero p{font-size:clamp(18px,2vw,22px);max-width:56ch;color:#dbe3ff}
+.install{display:flex;align-items:center;gap:12px;background:#0a1a6b;border-radius:14px;padding:16px 18px;max-width:760px;overflow-x:auto}
+.install code{color:#fff;font-size:15px;white-space:nowrap}
+.install span{color:#ff8a67;font-family:var(--mono);user-select:none}
+.small{font-size:15px;color:#c7d3ff}
+section{padding-block:clamp(56px,8vw,96px)}
+section+section{border-top:1px solid var(--line)}
+.lead{font-size:19px;color:var(--soft);margin-top:14px;max-width:62ch}
+.terminal{margin-top:32px;background:#0c1330;color:#e9edfb;border-radius:16px;padding:22px 24px;overflow-x:auto;font-size:14.5px;line-height:1.6;box-shadow:0 1px 0 #ffffff10 inset}
+.terminal .cmd{color:#8fa8ff}.terminal .hot{color:#ff8a67;font-weight:700}.terminal .dim{color:#9aa5c9}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin-top:36px;border-radius:16px;overflow:hidden;background:var(--line)}
+.grid>div{background:var(--bg);padding:24px 22px;display:grid;gap:10px;align-content:start}
+.grid code{font-size:14px;color:var(--link)}
+.grid p{color:var(--soft);font-size:16px}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:36px}
+.how b{display:block;font-size:44px;line-height:1;color:var(--blue);font-weight:700;letter-spacing:-.03em;margin-bottom:12px}
+.how p{color:var(--soft);margin-top:8px}
+table{border-collapse:collapse;width:100%;margin-top:32px;font-size:16px}
+th,td{text-align:left;padding:13px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--soft);font-weight:650}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+td.win{color:var(--hot);font-weight:700;white-space:nowrap}
+.langs{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.langs span{border:1px solid var(--line);border-radius:999px;padding:7px 16px;font-weight:600}
+.limits{margin-top:20px;color:var(--soft);max-width:70ch}
+.limits li+li{margin-top:6px}
+footer{background:var(--zone);padding-block:36px;color:var(--soft);font-size:15px}
+footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px}
+@media (max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.how{grid-template-columns:1fr}}
+@media (max-width:560px){.grid{grid-template-columns:1fr}table{font-size:14px}th,td{padding:10px 8px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="#"><i><b></b></i>slowfinder</a>
+      <a class="plain" href="https://github.com/iamsuriyan/slowfinder">GitHub</a>
+    </nav>
+    <div class="hero">
+      <h1>Find the slow line.<br>In plain English.</h1>
+      <p>slowfinder runs your program and reads the CPU’s own sensors. It tells you which line is slow, why, and how to fix it. Then it proves the fix worked. Fixed rules, no AI, nothing leaves your computer.</p>
+      <div class="install"><span>$</span><code>curl -fsSL https://raw.githubusercontent.com/iamsuriyan/slowfinder/main/install.sh | sh</code></div>
+      <p class="small">Linux on x86-64. C, C++, Rust, JavaScript, TypeScript, Python and Java.</p>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="wrap">
+      <h2>It points at a line, and says why.</h2>
+      <p class="lead">A profiler gives you a chart of where time goes. slowfinder goes one step further: it checks the measurements against rules about how CPUs and runtimes really work, and only speaks up when one fits.</p>
+<pre class="terminal"><span class="cmd">$ slowfinder find examples/calls_bad.py</span>
+<span class="dim">--- slowfinder: 1.6 s of Python CPU time sampled ---</span>
+
+<span class="hot">SLOW: normalize</span>
+  at examples/calls_bad.py:8
+     return PUNCTUATION.sub(" ", name.lower()).strip()
+  why: `normalize` ran over 3 million times, at about 0.3 µs per call.
+       Each call is quick, but together they take 74% of the time.
+       99% of the 1,000 calls checked had an input it was already given, and gave the same answer again.
+  fix: remember its answers, for example with @functools.cache, so that each input is worked out once.
+  worth it? this is 74% of the program's CPU time.
+  next: make the change, then check it with `slowfinder prove`.
+
+<span class="cmd">$ slowfinder prove 'python3 examples/calls_bad.py' 'python3 examples/calls_fixed.py'</span>
+<span class="hot">PROVEN: 3.44x faster.</span> Every 'after' run beat every 'before' run.</pre>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Four questions it answers</h2>
+      <div class="grid">
+        <div><h3>Which line is slow?</h3><code>slowfinder find</code><p>Memory loaded but never used, <code>if</code>s the CPU keeps guessing wrong, threads fighting over memory, too many small allocations, grids walked the wrong way, functions called millions of times, the same work done twice.</p></div>
+        <div><h3>Will it cope with more data?</h3><code>slowfinder grow</code><p>Runs a small and a bigger input and finds the function whose work explodes: the hidden loop inside a loop.</p></div>
+        <div><h3>What is it waiting for?</h3><code>slowfinder wait</code><p>The network, the disk, the database, a lock, another program, the graphics card. Works on servers too: stop it with Ctrl+C or <code>--for 30</code>.</p></div>
+        <div><h3>Did my fix help?</h3><code>slowfinder prove</code><p>Times the old and new version against each other, and only says “proven” when every new run beat every old one.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>How it works</h2>
+      <div class="how">
+        <div><b>1</b><h3>Runs your program</h3><p>Unchanged, at nearly full speed, with Linux <code>perf</code> sampling the CPU’s own counters and memory sensors.</p></div>
+        <div><b>2</b><h3>Reads the machine code</h3><p>Matches each sample to a source line, even for code that Node and Java compile while running.</p></div>
+        <div><b>3</b><h3>Applies fixed rules</h3><p>Each rule has a measured threshold. When nothing fits, it says so, instead of guessing.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Real slow code it found</h2>
+      <p class="lead">From tests on about 60 open-source projects. Each fix was checked to give the same output as before.</p>
+      <table>
+        <thead><tr><th>Project</th><th>What was slow</th><th>Before</th><th>After</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>Less 4.9.1</td><td>Every mixin call checks every ruleset in the file</td><td class="num">9,256 ms</td><td class="num">727 ms</td><td class="win">12.7× faster</td></tr>
+          <tr><td>Handlebars 4.7.10</td><td>Every block is compared with all earlier blocks</td><td class="num">5,649 ms</td><td class="num">1,525 ms</td><td class="win">3.7× faster</td></tr>
+          <tr><td>cppcheck</td><td>The whole file is read again for every class member</td><td class="num">3,452 ms</td><td class="num">2,039 ms</td><td class="win">1.7× faster</td></tr>
+          <tr><td>Checkstyle 14.5.0</td><td>Each warning is checked against every earlier comment line</td><td class="num"></td><td class="num"></td><td class="win">1.2× to 1.4× faster</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Your languages, as they are</h2>
+      <p class="lead">No changes to your code and no special build, beyond debug line numbers for compiled languages.</p>
+      <div class="langs"><span>C</span><span>C++</span><span>Rust</span><span>JavaScript</span><span>TypeScript</span><span>Python</span><span>Java</span></div>
+      <ul class="limits">
+        <li>Linux only. Works best on AMD CPUs with IBS and Intel CPUs with load sampling; in virtual machines, the memory rules are skipped and the report says so.</li>
+        <li>A dashboard, <code>slowfinder ui</code>, runs every check from the browser. It only listens on your own computer.</li>
+        <li><code>slowfinder doctor</code> tells you what works on your computer, and how to fix the rest.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap"><span>slowfinder is free and open source, under the MIT license.</span><a href="https://github.com/iamsuriyan/slowfinder">Source on GitHub</a></div>
+</footer>
+</body>
+</html>
