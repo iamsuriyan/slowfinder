@@ -1,6 +1,6 @@
 [package]
 name = "slowfinder"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Runs your program, finds the slow line, explains why in plain English, and proves the fix."
 license = "MIT"

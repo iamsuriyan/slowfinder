@@ -21,17 +21,46 @@ jobs:
           . "$HOME/.cargo/env"
           cargo test --release --locked
           cargo build --release --locked
-      - name: Package
+      - name: Package tarball and deb
         run: |
-          mkdir dist
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p dist out
           cp target/release/slowfinder README.md LICENSE dist/
           strip dist/slowfinder
-          tar -czf slowfinder-x86_64-linux.tar.gz -C dist .
-          sha256sum slowfinder-x86_64-linux.tar.gz > slowfinder-x86_64-linux.tar.gz.sha256
+          tar -czf out/slowfinder-x86_64-linux.tar.gz -C dist .
+          (cd out && sha256sum slowfinder-x86_64-linux.tar.gz > slowfinder-x86_64-linux.tar.gz.sha256)
+
+          DEB_ROOT="deb/slowfinder_${VERSION}_amd64"
+          mkdir -p "$DEB_ROOT/DEBIAN" "$DEB_ROOT/usr/bin" "$DEB_ROOT/usr/share/doc/slowfinder"
+          install -m 755 dist/slowfinder "$DEB_ROOT/usr/bin/slowfinder"
+          install -m 644 README.md "$DEB_ROOT/usr/share/doc/slowfinder/README.md"
+          install -m 644 LICENSE "$DEB_ROOT/usr/share/doc/slowfinder/copyright"
+          INSTALLED_SIZE=$(du -sk "$DEB_ROOT/usr" | cut -f1)
+          cat > "$DEB_ROOT/DEBIAN/control" <<EOF
+          Package: slowfinder
+          Version: ${VERSION}
+          Section: devel
+          Priority: optional
+          Architecture: amd64
+          Installed-Size: ${INSTALLED_SIZE}
+          Depends: libc6 (>= 2.31)
+          Recommends: linux-tools-common
+          Suggests: linux-perf, strace
+          Maintainer: Suriyan <suriyandhanapal081@gmail.com>
+          Homepage: https://github.com/iamsuriyan/slowfinder
+          Description: Find the slow line in your program, in plain English
+           Runs your program, reads the CPU's own sensors, explains why a line
+           is slow, and checks whether your fix really made it faster.
+          EOF
+          chmod -R u+rwX,go+rX,go-w "$DEB_ROOT"
+          dpkg-deb --build --root-owner-group "$DEB_ROOT" "out/slowfinder_${VERSION}_amd64.deb"
+          cp "out/slowfinder_${VERSION}_amd64.deb" "out/slowfinder-amd64.deb"
+          (cd out && sha256sum "slowfinder_${VERSION}_amd64.deb" > "slowfinder_${VERSION}_amd64.deb.sha256")
+          (cd out && sha256sum "slowfinder-amd64.deb" > "slowfinder-amd64.deb.sha256")
       - uses: actions/upload-artifact@v4
         with:
           name: linux
-          path: slowfinder-x86_64-linux.tar.gz*
+          path: out/*
   publish:
     needs: build
     runs-on: ubuntu-24.04
@@ -39,9 +68,81 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: linux
+          path: out
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" slowfinder-x86_64-linux.tar.gz slowfinder-x86_64-linux.tar.gz.sha256 \
+          gh release create "$GITHUB_REF_NAME" out/* \
             --repo "$GITHUB_REPOSITORY" --title "slowfinder $GITHUB_REF_NAME" --generate-notes --verify-tag
+  apt:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: out
+      - name: Install APT tooling
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q dpkg-dev apt-utils gnupg
+      - name: Update gh-pages APT repo and site
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p site
+          cp -r docs/. site/
+          touch site/.nojekyll
+
+          git fetch origin gh-pages || true
+          if git show-ref --verify --quiet refs/remotes/origin/gh-pages; then
+            git worktree add gh-pages origin/gh-pages
+            if [ -d gh-pages/apt ]; then
+              cp -r gh-pages/apt site/apt
+            fi
+          fi
+
+          mkdir -p site/apt/pool/main/s/slowfinder site/apt/dists/stable/main/binary-amd64
+          cp "out/slowfinder_${VERSION}_amd64.deb" site/apt/pool/main/s/slowfinder/
+          rm -f site/apt/dists/stable/Release site/apt/dists/stable/Release.gpg site/apt/dists/stable/InRelease
+
+          (
+            cd site/apt
+            dpkg-scanpackages --multiversion pool > dists/stable/main/binary-amd64/Packages
+            gzip -9c dists/stable/main/binary-amd64/Packages > dists/stable/main/binary-amd64/Packages.gz
+            apt-ftparchive \
+              -o APT::FTPArchive::Release::Origin="slowfinder" \
+              -o APT::FTPArchive::Release::Label="slowfinder" \
+              -o APT::FTPArchive::Release::Suite="stable" \
+              -o APT::FTPArchive::Release::Codename="stable" \
+              -o APT::FTPArchive::Release::Architectures="amd64" \
+              -o APT::FTPArchive::Release::Components="main" \
+              -o APT::FTPArchive::Release::Description="slowfinder APT repository" \
+              release dists/stable > dists/stable/Release
+          )
+
+          export GNUPGHOME="$(mktemp -d)"
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          printf '%s\n' "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
+          gpg --batch --yes --armor --detach-sign -o site/apt/dists/stable/Release.gpg site/apt/dists/stable/Release
+          gpg --batch --yes --clearsign -o site/apt/dists/stable/InRelease site/apt/dists/stable/Release
+          gpg --batch --yes --export > site/apt/slowfinder.gpg
+
+          if git show-ref --verify --quiet refs/remotes/origin/gh-pages; then
+            find gh-pages -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          else
+            git worktree add --orphan -b gh-pages gh-pages
+          fi
+          cp -a site/. gh-pages/
+
+          cd gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish ${GITHUB_REF_NAME} site and APT repository"
+            git push origin HEAD:gh-pages
+          fi

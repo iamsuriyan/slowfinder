@@ -13,14 +13,35 @@ A 30-second demo is in [docs/demo.mp4](docs/demo.mp4), and a landing page in
 
 Linux on x86-64:
 
-    curl -fsSL https://raw.githubusercontent.com/iamsuriyan/slowfinder/main/install.sh | sh
+```sh
+curl -fsSL https://raw.githubusercontent.com/iamsuriyan/slowfinder/main/install.sh | sh
+```
 
 It downloads the latest release, checks its checksum, puts `slowfinder` in
 `~/.local/bin` and runs `slowfinder doctor`, which says what works on this
-computer and how to fix what doesn't. Most of it needs Linux `perf`:
+computer and how to fix what doesn't.
 
-    sudo apt install linux-tools-common linux-tools-$(uname -r)    # Ubuntu
-    sudo sysctl -w kernel.perf_event_paranoid=2    # resets at reboot; not needed for Python
+Or install via APT on Ubuntu / Debian:
+
+```sh
+curl -fsSL https://iamsuriyan.github.io/slowfinder/apt/slowfinder.gpg | sudo tee /usr/share/keyrings/slowfinder.gpg > /dev/null
+echo "deb [arch=amd64 signed-by=/usr/share/keyrings/slowfinder.gpg] https://iamsuriyan.github.io/slowfinder/apt stable main" | sudo tee /etc/apt/sources.list.d/slowfinder.list
+sudo apt update && sudo apt install slowfinder
+```
+
+Or download the `.deb` package directly:
+
+```sh
+curl -fsSLO https://github.com/iamsuriyan/slowfinder/releases/latest/download/slowfinder-amd64.deb
+sudo apt install ./slowfinder-amd64.deb
+```
+
+Most CPU and memory rules need Linux `perf` (not required for Python or `wait`):
+
+```sh
+sudo apt install linux-tools-common linux-tools-$(uname -r)    # Ubuntu
+sudo sysctl -w kernel.perf_event_paranoid=2    # resets at reboot; not needed for Python
+```
 
 Or build it yourself with `cargo build --release`.
 
