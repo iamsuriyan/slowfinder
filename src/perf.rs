@@ -55,12 +55,15 @@ const JAVA_AGENTS: [&str; 3] =
     ["/usr/lib/libperf-jvmti.so", "/usr/lib64/libperf-jvmti.so", "/usr/lib/linux-tools/libperf-jvmti.so"];
 
 /// perf's agent for Java. Some Ubuntu versions keep it in a folder named
-/// after the kernel, such as /usr/lib/linux-tools-6.8.0-45/.
+/// after the kernel, such as /usr/lib/linux-azure-7.0-tools-7.0.0-1020/.
 pub fn java_agent() -> Option<String> {
     if let Some(found) = JAVA_AGENTS.iter().find(|p| Path::new(p).exists()) {
         return Some(found.to_string());
     }
-    let folders = std::fs::read_dir("/usr/lib").ok()?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("linux-tools"));
+    let folders = std::fs::read_dir("/usr/lib").ok()?.flatten().filter(|e| {
+        let name = e.file_name().to_string_lossy().into_owned();
+        name.starts_with("linux-") && name.contains("tools")
+    });
     let mut found: Vec<String> = folders
         .flat_map(|f| [f.path().join("libperf-jvmti.so"), f.path().join("lib/libperf-jvmti.so")])
         .chain(std::fs::read_dir("/usr/lib/linux-tools").into_iter().flatten().flatten().map(|f| f.path().join("libperf-jvmti.so")))
