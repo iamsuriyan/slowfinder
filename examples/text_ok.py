@@ -3,7 +3,7 @@
 import re
 
 word, space = re.compile(r"\w+").match, re.compile(r"\W+").match
-text = "some words, and more words; " * 100000
+texts = [f"some words, and more words {i}; " * 100000 for i in range(4)]
 
 
 def tokens(text):
@@ -15,4 +15,4 @@ def tokens(text):
     return count
 
 
-print(sum(tokens(text) for _ in range(4)))
+print(sum(tokens(text) for text in texts))

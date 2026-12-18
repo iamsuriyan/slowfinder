@@ -14,6 +14,8 @@ expect=(
   "wasted.ts|helper function|13"    "fixed.ts|never used|14"
   "Wasted.java|never used|13"       "Fixed.java|"
   "wasted.py|plain Python|14"       "fixed.py|"
+  "calls_bad.py|functools.cache|8"  "calls_fixed.py|"
+  "repeat_bad.py|same input again|16"  "repeat_fixed.py|"
   "branches_bad.c|guessing wrong|8"  "branches_fixed.c|"   "Branches.java|guessing wrong|8"
   "sharing_bad.c|side by side|8"     "sharing_fixed.c|"    "sharing_same_bad.cpp|same value|8"
   "alloc_bad.c|small pieces|12"       "alloc_fixed.c|"      "alloc_bad.rs|small pieces"
